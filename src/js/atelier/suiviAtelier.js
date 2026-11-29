@@ -65,6 +65,10 @@ const SuiviAtelier = {
         this.slug = new URLSearchParams(window.location.search).get('parcours') || '';
         this._brancher();
 
+        // Serveur XEdu (mode Web) : pas de mot de passe, la session GitHub du formateur. Déjà connecté (cookie du
+        // serveur) : on entre ; sinon, la page de connexion, qui revient ici.
+        if (sessionStorage.getItem('teacher_authenticated') !== 'true' && await this._entrerParXedu()) return;
+
         if (sessionStorage.getItem('teacher_authenticated') !== 'true') {
             this._ecran('acces');
             this._indicerMotDePasseParDefaut();
@@ -118,10 +122,35 @@ const SuiviAtelier = {
         document.querySelectorAll('[data-retour-code]').forEach(bouton => {
             bouton.addEventListener('click', () => this._ecran('code'));
         });
-        document.getElementById('btn-deconnexion').addEventListener('click', () => {
+        document.getElementById('btn-deconnexion').addEventListener('click', async () => {
             sessionStorage.removeItem('teacher_authenticated');
+            if (window._storageBackend === 'xedu' && window._storageProvider && window._storageProvider.sortir) {
+                await window._storageProvider.sortir();
+            }
             window.location.reload();
         });
+    },
+
+    /**
+     * Sur le serveur XEdu, l'entrée se fait par la session GitHub du formateur. Rend vrai si la page a été confiée à
+     * la suite (formateur reconnu et init relancée, ou départ vers la page de connexion) ; faux hors serveur XEdu.
+     */
+    async _entrerParXedu() {
+        try { await storage.init(); } catch (_) { return false; }
+        if (window._storageBackend !== 'xedu') return false;
+        let moi = null;
+        try { moi = await window._storageProvider.authMoi(); } catch (_) { moi = null; }
+        if (moi && moi.connecte && moi.statut === 'approuve') {
+            sessionStorage.setItem('teacher_authenticated', 'true');
+            sessionStorage.setItem('teacher_role', 'formateur');
+            sessionStorage.setItem('teacher_name', moi.login || 'Formateur');
+            await this._chargerIdentite();
+            if (!this.slug) this._parcours(); else this._ecran('code');
+            return true;
+        }
+        const ici = window.location.pathname + window.location.search;
+        window.location.replace((window.BASE || '') + '/src/html/teacher-login.html?retour=' + encodeURIComponent(ici));
+        return true;
     },
 
     /** Affiche un seul écran à la fois — l'outil est une suite de gestes, pas un menu. */
