@@ -75,6 +75,7 @@ const SuiviAtelier = {
             return;
         }
         await this._chargerIdentite();
+        this._lienCopiesPapier();
 
         if (!this.slug) return this._parcours();
         this._ecran('code');
@@ -132,6 +133,23 @@ const SuiviAtelier = {
     },
 
     /**
+     * La seconde entrée de l'appli du téléphone, « Copies papier » (copiesPapier.html) : seulement sur un serveur
+     * XEdu, où les photos des copies partent au serveur et entrent dans « Copies à corriger » du fichier XEdu.
+     */
+    async _lienCopiesPapier() {
+        try { await storage.init(); } catch (_) { return; }
+        if (window._storageBackend !== 'xedu' || document.getElementById('btn-copies-papier')) return;
+        const quitter = document.getElementById('btn-deconnexion');
+        if (!quitter || !quitter.parentElement) return;
+        const bouton = document.createElement('button');
+        bouton.type = 'button';
+        bouton.id = 'btn-copies-papier';
+        bouton.textContent = '📄 Copies papier';
+        bouton.addEventListener('click', () => { window.location.href = 'copiesPapier.html'; });
+        quitter.parentElement.insertBefore(bouton, quitter);
+    },
+
+    /**
      * Sur le serveur XEdu, l'entrée se fait par la session GitHub du formateur. Rend vrai si la page a été confiée à
      * la suite (formateur reconnu et init relancée, ou départ vers la page de connexion) ; faux hors serveur XEdu.
      */
@@ -145,6 +163,7 @@ const SuiviAtelier = {
             sessionStorage.setItem('teacher_role', 'formateur');
             sessionStorage.setItem('teacher_name', moi.login || 'Formateur');
             await this._chargerIdentite();
+            this._lienCopiesPapier();
             if (!this.slug) this._parcours(); else this._ecran('code');
             return true;
         }
