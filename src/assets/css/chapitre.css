@@ -906,6 +906,35 @@
     margin: 1.5rem 0;
 }
 
+/* Listes du Markdown (cours, énoncés, indications). La remise à zéro de style.css
+   (* { padding: 0 }) leur ôte le retrait : les puces, dessinées hors de la boîte, étaient
+   coupées par le cadre qui défile (.content-box { overflow-x: auto }). */
+.content-box ul,
+.content-box ol,
+.question-text ul,
+.question-text ol,
+.hint-content ul,
+.hint-content ol {
+    padding-left: 1.6em;
+    margin: 0.3rem 0 1rem;
+}
+
+.content-box li,
+.question-text li,
+.hint-content li {
+    margin: 0.2rem 0;
+    line-height: 1.6;
+}
+
+.content-box li ul,
+.content-box li ol,
+.question-text li ul,
+.question-text li ol,
+.hint-content li ul,
+.hint-content li ol {
+    margin: 0.2rem 0;
+}
+
 /* ============================================
    SIMULATION FORMATEUR
    Bandeau permanent : ce qui se passe ici ne compte pas. Voir simulation.js
