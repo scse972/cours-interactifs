@@ -185,6 +185,12 @@ rien n'est enregistré. Le bouton n'existe pas en Examen, Blind, Millionnaire et
 PDF du chapitre y déferait l'Anti-IA, l'ordre tiré et le compte des sorties de page. Depuis le 👁️
 d'un rendu, vous imprimez de même la copie d'un apprenant, quel que soit le mode.</p>
 
+<h4>📖 Réduire un cours</h4>
+<p>Dans tous les modes, chaque bloc de cours a une barre <strong>« ▾ Réduire / ▸ Afficher »</strong> à
+son titre. Réduit, il ne montre plus que ce titre et sa coche de lecture (« J'ai lu et compris » ou
+« ✓ Validé ») : réduire n'est pas lire, rien n'est enregistré dans la progression. Le choix est gardé
+dans le navigateur de l'apprenant ; à l'impression, le cours sort en entier.</p>
+
 <h4>🎲 Ordre aléatoire</h4>
 <p>Examen, Blind et Millionnaire (coché d'office), sur les chapitres <strong>entièrement
 auto-corrigés</strong> seulement. Les questions répondues restent en tête, dans leur ordre ; les

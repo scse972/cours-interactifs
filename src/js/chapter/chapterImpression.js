@@ -228,7 +228,7 @@ const ChapterImpression = (() => {
             '.hint-container', '[data-hint-btn]', '.correction-badge',
             '.reponse-formatee-barre', '.qr-badge', '.qr-modale', '.qr-nom',
             '.atelier-saisie', '.modal-overlay', '#submission-confirmation-msg',
-            '.bandeau-nouvelle-tentative', '.saisie-nombre-aide', '.anti-ia-fenetre'
+            '.bandeau-nouvelle-tentative', '.saisie-nombre-aide', '.anti-ia-fenetre', '.cours-repli'
         ].join(','));
 
         // Aperçu formaté : gardé seulement là où il est la réponse affichée.
@@ -240,6 +240,8 @@ const ChapterImpression = (() => {
         });
 
         if (!avecCours) retirer(copie, '.course-content');
+        // Un cours réduit à l'écran s'imprime en entier (chapterCoursReduits.js).
+        copie.querySelectorAll('.cours-reduit').forEach(s => s.classList.remove('cours-reduit'));
         if (!avecReponses) {
             // À blanc : ni retour, ni correction, ni échange de l'Atelier.
             retirer(copie, '.feedback, .question-feedback, .atelier-bloc');
