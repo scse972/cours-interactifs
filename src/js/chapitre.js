@@ -508,6 +508,8 @@ async function initChapterPage() {
             ChapterUI.updateAllProgressIndicators();
             window.AtelierQuestion?.init();
             window.QRQuestion?.init();
+            // 🖨️ Imprimer la copie de l'apprenant (chapter/chapterImpression.js).
+            window.ChapterImpression?.init();
         }, 500);
         return;
     }
@@ -615,6 +617,9 @@ async function initChapterPage() {
         //    (l'AR arrive souvent après le rendu — cf. "mode atelier AR.md" §3.1).
         window.AtelierQuestion?.init();
         window.QRQuestion?.init();
+        // 🖨️ Imprimer le chapitre, avec ou sans les cours (chapter/chapterImpression.js) :
+        //    après la restauration, puisque les réponses s'impriment telles qu'affichées.
+        window.ChapterImpression?.init();
     }, 500);
 }
 
