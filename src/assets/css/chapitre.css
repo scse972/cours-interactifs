@@ -65,6 +65,20 @@
 
 .chapter-header-content {
     text-align: center;
+    min-width: 0;
+}
+
+/* Le parcours, au-dessus du titre : une ligne, coupée par « … » au-delà de max-width
+   (chapter_template.html ; le nom entier est dans l'infobulle). */
+.chapter-parcours {
+    font-size: 0.85rem;
+    font-weight: 500;
+    opacity: 0.75;
+    max-width: 32em;
+    margin: 0 auto 0.3rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .chapter-header-content h1 {

@@ -157,7 +157,7 @@ export class ChapterRenderer {
                 echeanceEl.hidden = true;
             } else {
                 echeanceEl.textContent = e.texte;
-                echeanceEl.className = 'chapter-deadline' + (e.depassee ? ' depassee' : e.aujourdhui ? ' aujourdhui' : '');
+                echeanceEl.className = 'chapter-deadline' + (e.proximite ? ' ' + e.proximite : '');
                 echeanceEl.hidden = false;
             }
             // Bordure de la carte (index.css) : rouge, date passée sans rendu ; verte, à rendre aujourd'hui.
