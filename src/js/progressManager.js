@@ -176,6 +176,28 @@ function memeRendu(a, b) {
     return (a?.submittedAt || null) === (b?.submittedAt || null);
 }
 
+/**
+ * 📅 La date limite figée d'un chapitre est au formateur (01/12/2026). La page ne la pose qu'en
+ * figeant le chapitre (premier démarrage) et ne l'efface qu'en le défigeant (« Recommencer ») :
+ * frozenAt change alors. Entre-temps, seul le formateur la change dans le stockage (« Échéances du
+ * parcours » de XPro, date individuelle de la fiche élève), sans toucher à frozenAt. Une page restée
+ * ouverte la réécrivait avec la date lue à son ouverture — XPro disait « variable » pour une date
+ * posée à tous (1NSI, P002 II.1). Même figeage des deux côtés : la date du stockage fait foi, et le
+ * retard d'une copie rendue se rejuge sur elle, comme fixerSuiviEleves dans XPro.
+ * @returns {boolean} vrai si la page a repris la date du stockage
+ */
+function reprendreDateLimiteFormateur(chapitreLocal, chapitreEnregistre) {
+    if (!chapitreLocal || !chapitreEnregistre) return false;
+    if (chapitreLocal.frozenAt == null || chapitreLocal.frozenAt !== chapitreEnregistre.frozenAt) return false;
+    const active = chapitreEnregistre.frozenDateLimitEnabled === true;
+    const date = chapitreEnregistre.frozenEndDate || null;
+    if ((chapitreLocal.frozenDateLimitEnabled === true) === active && (chapitreLocal.frozenEndDate || null) === date) return false;
+    chapitreLocal.frozenDateLimitEnabled = active;
+    chapitreLocal.frozenEndDate = date;
+    if (memeRendu(chapitreEnregistre, chapitreLocal)) rejugerRetard(chapitreLocal, active ? date : null);
+    return true;
+}
+
 /** L'apprenant n'a pas touché à cette question depuis que la page l'a lue. */
 function memeReponse(locale, distante) {
     return Boolean(locale?.answered) === Boolean(distante?.answered)
@@ -238,6 +260,8 @@ async function conserverCorrectionsFormateur(studentId, progress) {
     let reprise = false;
     Object.entries(enregistree.chapters).forEach(([chapterId, chapitreEnregistre]) => {
         const chapitreLocal = progress.chapters?.[chapterId];
+        // 📅 La date limite figée, que le formateur a pu changer entre-temps (01/12/2026).
+        if (reprendreDateLimiteFormateur(chapitreLocal, chapitreEnregistre)) reprise = true;
         if (!chapitreLocal?.questions || !chapitreEnregistre) return;
         if (!memeTentative(chapitreEnregistre, chapitreLocal)) return;
 

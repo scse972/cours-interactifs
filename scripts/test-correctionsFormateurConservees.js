@@ -76,6 +76,38 @@ const plusTard = (iso, ms) => new Date(new Date(iso).getTime() + ms).toISOString
     ok(enregistree.chapters.c1.globalComment === 'modifié localement (ne devrait jamais arriver)',
         'sans intervention plus récente du formateur, rien n\'est repris');
 
+    // ════ 2 bis. 📅 La date limite figée que le formateur change pendant que la page est ouverte
+    //        (01/12/2026, 1NSI P002 II.1 : « variable » dans XPro pour une date posée à tous).
+    {
+        const fige = new Date(Date.now() - 3600000).toISOString();
+        const base = PM.initProgress(JETON, 'ESSAI Un', null);
+        base.chapters.c1 = PM.initChapter(config);
+        Object.assign(base.chapters.c1, { frozenAt: fige, frozenDateLimitEnabled: false, frozenEndDate: null });
+        base.chapters.c2 = PM.initChapter({ ...config, id: 'c2' });
+        Object.assign(base.chapters.c2, { frozenAt: fige, frozenDateLimitEnabled: true, frozenEndDate: '2026-12-08T18:00:00.000Z',
+            submittedAt: '2026-12-05T10:00:00.000Z', submissionStatus: 'submitted' });
+        enregistree = clone(base);
+        const pageOuverte = clone(base);
+        // XPro, « Échéances du parcours » : 04/12 sur c1, et c2 avancé au 04/12 (la copie rendue le 05 passe en retard).
+        Object.assign(enregistree.chapters.c1, { frozenDateLimitEnabled: true, frozenEndDate: '2026-12-04T18:00:00.000Z' });
+        Object.assign(enregistree.chapters.c2, { frozenEndDate: '2026-12-04T18:00:00.000Z', submissionStatus: 'late_submitted' });
+        // L'apprenant répond sur c1, sa page sauvegarde.
+        repondre(pageOuverte.chapters.c1, 'c1_q1', 'réponse');
+        await PM.saveProgress(JETON, pageOuverte);
+        const c1 = enregistree.chapters.c1, c2 = enregistree.chapters.c2;
+        ok(c1.frozenDateLimitEnabled === true && c1.frozenEndDate === '2026-12-04T18:00:00.000Z' && c1.questions.c1_q1.answer === 'réponse',
+            'date limite : celle que le formateur vient de poser est gardée, la réponse aussi');
+        ok(c2.frozenEndDate === '2026-12-04T18:00:00.000Z' && c2.submissionStatus === 'late_submitted',
+            'date limite : copie rendue, le retard suit la nouvelle date');
+        ok(pageOuverte.chapters.c1.frozenEndDate === '2026-12-04T18:00:00.000Z', 'date limite : la page ouverte la connaît désormais (son rendu jugera sur elle)');
+
+        // « Recommencer » : la page défige puis refige (frozenAt change) — sa date à elle compte.
+        const page3 = clone(enregistree);
+        Object.assign(page3.chapters.c1, { frozenAt: new Date().toISOString(), frozenDateLimitEnabled: true, frozenEndDate: '2026-12-15T18:00:00.000Z' });
+        await PM.saveProgress(JETON, page3);
+        ok(enregistree.chapters.c1.frozenEndDate === '2026-12-15T18:00:00.000Z', 'date limite : un nouveau figeage de la page n\'est pas défait');
+    }
+
     // ════ 3. storage.get : { serveur: true } passe outre la fenêtre d'écriture de 15 s, sans
     //        toucher au cache.
     const memoire = new Map();
