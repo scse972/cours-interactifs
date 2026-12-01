@@ -160,6 +160,12 @@ const ChapterImpression = (() => {
                                 ? 'Décochée : les questions s\'impriment à blanc, avec la place pour répondre sur papier.'
                                 : 'Ce chapitre n\'a pas de question.'}</small></span>
                     </label>
+                    ${window.PlaceReponse && aDesQuestions ? `
+                    <label class="imp-place">
+                        <span><strong>Place pour répondre</strong><br>
+                            <small>Questions à blanc ou restées sans réponse.</small></span>
+                        ${PlaceReponse.selecteurHtml('imp-place')}
+                    </label>` : ''}
                     <p class="imp-note">Dans la fenêtre d'impression, « Enregistrer au format PDF » garde le chapitre dans un fichier.</p>
                     <div class="imp-boutons">
                         <button type="button" class="btn btn-secondary" id="imp-annuler">Annuler</button>
@@ -175,8 +181,9 @@ const ChapterImpression = (() => {
         boite.querySelector('#imp-go').addEventListener('click', () => {
             const avecCours = boite.querySelector('#imp-cours').checked;
             const avecReponses = boite.querySelector('#imp-reponses').checked;
+            const place = window.PlaceReponse && boite.querySelector('#imp-place') ? PlaceReponse.lire('imp-place') : null;
             fermer();
-            imprimer({ avecCours, avecReponses });
+            imprimer({ avecCours, avecReponses, place });
         });
         document.addEventListener('keydown', echap, true);
         boite.querySelector('#imp-go').focus();
@@ -200,6 +207,9 @@ const ChapterImpression = (() => {
             #${ID_BOITE} .imp-choix { display:flex; gap:.6rem; align-items:flex-start; margin:0 0 .9rem; cursor:pointer; text-align:left; }
             #${ID_BOITE} .imp-choix input { margin-top:.3rem; width:1.05rem; height:1.05rem; flex:0 0 auto; }
             #${ID_BOITE} .imp-choix small { color:#666; }
+            #${ID_BOITE} .imp-place { display:block; margin:0 0 .9rem; text-align:left; }
+            #${ID_BOITE} .imp-place select { margin-top:.35rem; }
+            #${ID_BOITE} .imp-place small { color:#666; }
             #${ID_BOITE} .imp-note { font-size:.85rem; color:#666; margin:.2rem 0 1rem; text-align:left; }
             #${ID_BOITE} .imp-boutons { display:flex; gap:.75rem; justify-content:flex-end; }
             #${ID_BOITE} .imp-boutons .btn { width:auto; padding:.5rem 1.1rem; }
@@ -215,7 +225,7 @@ const ChapterImpression = (() => {
      * Recopie la page du chapitre, champs remplacés par leur version papier.
      * @returns {HTMLElement|null} la copie, ou null s'il ne reste rien à imprimer
      */
-    function construireContenu({ avecCours, avecReponses }) {
+    function construireContenu({ avecCours, avecReponses, place }) {
         const source = document.querySelector('.chapter-content');
         if (!source) return null;
         const copie = source.cloneNode(true);
@@ -226,7 +236,7 @@ const ChapterImpression = (() => {
         //    structure, et le n-ième champ de l'une est le n-ième de l'autre.
         const vivants = source.querySelectorAll('input, textarea, select');
         const copies = copie.querySelectorAll('input, textarea, select');
-        copies.forEach((champ, i) => remplacerChamp(champ, vivants[i], avecReponses));
+        copies.forEach((champ, i) => remplacerChamp(champ, vivants[i], avecReponses, place));
 
         // 2. Ce qui n'a rien à faire sur le papier.
         retirer(copie, [
@@ -269,7 +279,7 @@ const ChapterImpression = (() => {
      * @param {HTMLElement} champ   le champ dans la copie
      * @param {HTMLElement} vivant  le même champ dans la page (porte la saisie)
      */
-    function remplacerChamp(champ, vivant, avecReponses) {
+    function remplacerChamp(champ, vivant, avecReponses, place) {
         const tag = champ.tagName.toLowerCase();
         const type = (champ.getAttribute('type') || 'text').toLowerCase();
 
@@ -297,9 +307,12 @@ const ChapterImpression = (() => {
                 div.textContent = valeur;
                 champ.replaceWith(div);
             } else {
-                // À la main, on écrit plus gros qu'au clavier : deux lignes pour une réponse
-                // courte, cinq au moins pour un texte long.
-                const rangs = long ? Math.max(5, Number(champ.getAttribute('rows')) || 0) : 2;
+                // À la main, on écrit plus gros qu'au clavier : la place vient du choix fait à
+                // l'impression (core/placeReponse.js, la même règle que la feuille de consignes).
+                const type = long ? 'ouverte' : 'courte';
+                const rangs = window.PlaceReponse
+                    ? Math.max(1, PlaceReponse.lignes(place || PlaceReponse.DEFAUT, type))
+                    : (long ? 8 : 2);
                 champ.replaceWith(lignesVides(rangs));
             }
             return;
