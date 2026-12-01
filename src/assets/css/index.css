@@ -574,17 +574,27 @@ body {
     50%      { box-shadow: 0 0 0 7px rgba(var(--teinte-echeance), 0); transform: scale(1.04); }
 }
 
-/* La carte entière le dit aussi, pour qui parcourt la grille sans lire. */
+/* La carte entière le dit aussi, pour qui parcourt la grille sans lire : contour et bandeau
+   du haut de la teinte de la pastille (chapterRenderer.js pose echeance-<proximite>). */
 .course-grid .chapter-card.echeance-depassee   { --teinte-echeance: 192, 57, 43; }
 .course-grid .chapter-card.echeance-aujourdhui { --teinte-echeance: 30, 132, 73; }
+.course-grid .chapter-card.echeance-demain,
+.course-grid .chapter-card.echeance-bientot    { --teinte-echeance: 127, 199, 154; }
+.course-grid .chapter-card.echeance-proche     { --teinte-echeance: 185, 223, 198; }
 
 .course-grid .chapter-card.echeance-depassee,
-.course-grid .chapter-card.echeance-aujourdhui {
+.course-grid .chapter-card.echeance-aujourdhui,
+.course-grid .chapter-card.echeance-demain,
+.course-grid .chapter-card.echeance-bientot,
+.course-grid .chapter-card.echeance-proche {
     border: 2px solid rgb(var(--teinte-echeance));
 }
 
 .course-grid .chapter-card.echeance-depassee::before,
-.course-grid .chapter-card.echeance-aujourdhui::before {
+.course-grid .chapter-card.echeance-aujourdhui::before,
+.course-grid .chapter-card.echeance-demain::before,
+.course-grid .chapter-card.echeance-bientot::before,
+.course-grid .chapter-card.echeance-proche::before {
     background: rgb(var(--teinte-echeance));
     opacity: 1;
     height: 5px;
