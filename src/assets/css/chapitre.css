@@ -1200,18 +1200,33 @@
    ============================================ */
 .cours-repli {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
+    align-items: stretch;
+    gap: 0.5rem;
     margin: -0.75rem 0 1rem;
-    padding: 0.35rem 0.5rem;
     border-bottom: 1px solid #e3e8ed;
-    cursor: pointer;
     user-select: none;
     color: #2c3e50;
-    border-radius: 6px;
 }
-.cours-repli:hover, .cours-repli:focus-visible { background: #f0f4f8; outline: none; }
+/* Deux zones cliquables côte à côte : le cours seul, puis tous les cours. */
+.cours-repli-bascule, .cours-repli-tout {
+    display: flex;
+    align-items: center;
+    padding: 0.35rem 0.5rem;
+    border-radius: 6px;
+    cursor: pointer;
+}
+.cours-repli-bascule { flex: 1 1 auto; min-width: 0; justify-content: space-between; gap: 1rem; }
+.cours-repli-tout {
+    flex: 0 0 auto;
+    font-size: 0.85rem;
+    color: #6c7a89;
+    white-space: nowrap;
+    border-left: 1px solid #e3e8ed;
+    border-radius: 0 6px 6px 0;
+}
+.cours-repli-bascule:hover, .cours-repli-bascule:focus-visible,
+.cours-repli-tout:hover, .cours-repli-tout:focus-visible { background: #f0f4f8; outline: none; }
+.cours-repli-tout:hover, .cours-repli-tout:focus-visible { color: #3498db; }
 .cours-repli-titre {
     font-weight: 600;
     overflow: hidden;
