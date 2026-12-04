@@ -74,6 +74,8 @@ AppwriteProvider.prototype.setSession = function (jwt, ownerId) {
 AppwriteProvider.prototype._docId = function (key) {
     const image = !this._ownerId && /^image:[0-9a-f]{32}$/.test(key);
     if (image) return 'i' + key.slice(6);
+    // Une version de chapitre (lot 3, 04/12/2026) : son empreinte aussi, préfixée c.
+    if (!this._ownerId && /^chapitre:[0-9a-f]{32}$/.test(key)) return 'c' + key.slice(9);
     const seed = this._ownerId ? (this._ownerId + '::' + key) : key;
     let hash = 0x811c9dc5;
     for (let i = 0; i < seed.length; i++) {
