@@ -27,22 +27,24 @@
  * Écrit en vertical descendant (writing-mode: vertical-lr), la convention des dos de
  * livres en français, et non en travers de la page où il volerait de la place à l'énoncé.
  *
- * PAS DE NUMÉROTATION DES PAGES — ET POURQUOI
- * -------------------------------------------
- * Chaque question porte son rang ET le total (« 2 sur 12 »). Avec le nom à côté de chaque
- * QRCode, toute feuille détachée de la liasse reste donc identifiable, et il se voit qu'une
- * feuille manque. C'est du HTML ordinaire : aucune dépendance.
+ * LA NUMÉROTATION DES PAGES, PAR APPRENANT
+ * ---------------------------------------
+ * Chaque page commence par une ligne « Nom · page 2 / 16 », comptée pour CET apprenant : une
+ * feuille détachée de la liasse reste identifiable, et il se voit qu'une feuille manque.
  *
- * Un vrai pied de page « feuille X sur Y » a été écarté après mesure, pour deux raisons :
- *   - il exige les boîtes de marge de @page. Chromium les honore bien — vérifié en
- *     imprimant en PDF : counter(pages) se résout au vrai total — mais Firefox ne les
- *     implémente pas, et le pied disparaîtrait alors en silence ;
- *   - counter(page)/counter(pages) comptent les pages du DOCUMENT. Sur une impression de
- *     classe, on lirait « feuille 7 sur 36 » et non « feuille 1 sur 3 ». Remettre le
- *     compteur à zéro par apprenant ne marche pas : `counter-reset: page` est ignoré
- *     (mesuré aussi), et il n'existe aucun compteur « pages de cette section ».
- * Imprimer un seul apprenant à la fois redonne une numérotation juste, si le besoin
- * revient un jour.
+ * Les compteurs du navigateur ne le permettent pas, constaté en imprimant en PDF :
+ *   - ils exigent les boîtes de marge de @page, que Firefox n'implémente pas ;
+ *   - counter(page)/counter(pages) comptent les pages du DOCUMENT : sur une impression de
+ *     classe, « page 7 sur 36 » et non « page 1 sur 3 » ; `counter-reset: page` est ignoré.
+ * Autrefois, chaque question portait donc son rang et le total (« 2 sur 21 ») — lu comme une
+ * pagination, et faux comme tel dès qu'une page porte deux questions (07/12/2026) : retiré.
+ *
+ * La pagination est donc FAITE ICI (_paginer), d'après la hauteur de chaque bloc, mesurée à la
+ * largeur du papier : on décide où tombe chaque saut de page et on le FORCE, au lieu de le
+ * laisser au navigateur. Chaque page étant remplie au plus jusqu'à la hauteur utile moins une
+ * marge de sûreté, le navigateur n'a jamais à couper de lui-même : le compte est juste. Seule
+ * exception, une question plus haute qu'une page même images réduites (jamais vue) : le
+ * navigateur la coupe, et sa ligne dit « pages 3-4 / 16 », le compte de ses pages étant estimé.
  *
  * CE QUI EST ÉCRIT EN BASE, ET POURQUOI
  * -------------------------------------
@@ -100,9 +102,11 @@
      *   - sureteMm : ce qu'on garde en réserve sous la hauteur utile (arrondis, rendu d'impression
      *     qui diffère d'un poil de celui de l'écran) ;
      *   - imageMinMm : en dessous de cette hauteur, réduire une image la rendrait inutilisable
-     *     (un document réponse où l'on doit tracer) : on laisse plutôt la question sur deux pages.
+     *     (un document réponse où l'on doit tracer) : on laisse plutôt la question sur deux pages ;
+     *   - enteteMm : la ligne « Nom · page 2 / 16 » en tête de chaque page (_paginer), marge
+     *     comprise ; sa hauteur est fixée par le CSS, donc connue sans mesure.
      */
-    const PAGE = { largeurMm: 210, hauteurMm: 297, margeMm: 14, sureteMm: 6, imageMinMm: 70 };
+    const PAGE = { largeurMm: 210, hauteurMm: 297, margeMm: 14, sureteMm: 6, imageMinMm: 70, enteteMm: 9 };
 
     const TeacherConsignePrint = {
 
@@ -390,12 +394,11 @@
                 </header>`;
 
             const corps = questions
-                .map((q, i) => this._blocQuestion(q, i + 1, questions.length, slug, chapitre.id, empreinte, apprenant))
+                .map((q, i) => this._blocQuestion(q, i + 1, slug, chapitre.id, empreinte, apprenant))
                 .join('');
 
-            // `saut-jeu` force la page suivante pour l'apprenant d'après ; le dernier n'en a pas
-            // besoin, mais une page blanche finale est moins grave qu'un jeu à cheval sur deux.
-            return `<section class="jeu">${garde}${corps}</section>`;
+            // Le nom sert à la ligne de tête de chaque page (_paginer).
+            return `<section class="jeu" data-nom="${this._echapper(apprenant.name)}">${garde}${corps}</section>`;
         },
 
         /**
@@ -403,7 +406,7 @@
          *   décochée : le bloc du QRCode — et donc le nom qui lui est accolé — disparaît
          *   entièrement, et le titre de la question reprend toute la largeur.
          */
-        _blocQuestion(q, numero, total, slug, chapitreId, empreinte, apprenant) {
+        _blocQuestion(q, numero, slug, chapitreId, empreinte, apprenant) {
             const points = Number(q.points) || 0;
             // L'énoncé aux images résolues sur place, s'il en a (_preparerImages), sinon tel quel.
             const images = this._images && this._images.get(q.id);
@@ -443,13 +446,10 @@
             return `
                 <article class="question">
                     <div class="question-tete">
-                        ${'' /* « 2 sur 12 » plutôt qu'un simple « 2. » : le rang ET le total
-                             figurent ainsi sur chaque feuille, quelle que soit la page où la
-                             question tombe. C'est ce qui permet de voir qu'une feuille manque
-                             sans numéroter les pages — impossible à faire sans dépendre des
-                             compteurs @page, que seul Chromium honore (mesuré) et qui compteraient
-                             de toute façon les pages du DOCUMENT, pas celles de l'apprenant. */}
-                        <h2><span class="rang">${numero} sur ${total}</span> — ${this._echapper(q.title || `Question ${numero}`)}
+                        ${'' /* Plus de « 2 sur 21 » : il se lisait comme une pagination, fausse
+                             dès qu'une page porte deux questions. Les pages sont numérotées par
+                             _paginer (voir l'en-tête du fichier). */}
+                        <h2>${this._echapper(q.title || `Question ${numero}`)}
                             <span class="bareme">${points} pt${points > 1 ? 's' : ''}</span></h2>
                         ${'' /* Le nom borde le QRCode sur toute sa hauteur : voir l'en-tête du
                              fichier pour le pourquoi (récolement, dissuasion, feuille
@@ -598,9 +598,19 @@
     .question-tete { display: flex; align-items: flex-start; gap: 4mm; page-break-after: avoid; break-after: avoid; }
     .question-tete h2 { flex: 1; font-size: 12.5pt; margin: 0 0 2mm; }
     .bareme { font-weight: normal; font-size: 10pt; color: #555; white-space: nowrap; }
-    /* Le rang tient la place du « 2. » d'avant : même poids visuel, mais il porte aussi le
-       total, donc chaque feuille dit combien de questions compte le devoir. */
-    .rang { white-space: nowrap; }
+
+    /* La ligne de tête de chaque page, posée par _paginer : hauteur FIXE (PAGE.enteteMm avec sa
+       marge), pour que la pagination la compte sans la mesurer. Le saut de page est sur elle :
+       c'est _paginer qui décide où tombent les pages, pas le navigateur. */
+    .entete-page {
+        display: flex; justify-content: space-between; align-items: center; gap: 4mm;
+        height: ${PAGE.enteteMm - 3}mm; margin: 0 0 3mm; overflow: hidden; white-space: nowrap;
+        border-bottom: 0.5pt solid #bbb;
+        font: 8.5pt Arial, Helvetica, sans-serif; color: #555;
+    }
+    .entete-page .entete-nom { font-weight: bold; text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; }
+    .entete-page .entete-numero { flex: 0 0 auto; }
+    .entete-page.saut-avant { page-break-before: always; break-before: page; }
     .qr-bloc { display: flex; align-items: flex-start; gap: 1.2mm; flex: 0 0 auto; }
     .qr { width: 22mm; height: 22mm; flex: 0 0 22mm; }
     .qr svg { width: 100%; height: 100%; display: block; }
@@ -664,7 +674,10 @@
     @media print {
         /* Un jeu de pages par apprenant : la feuille du suivant commence toujours en haut
            d'une page neuve, sinon deux noms se retrouvent sur la même feuille. */
-        .jeu { page-break-after: always; break-after: page; padding: 0; border-top: none; }
+        .jeu { page-break-after: always; break-after: page; padding: 0; }
+        /* Le séparateur d'écran entre deux apprenants : « .jeu + .jeu » l'emportait sur un simple
+           « .jeu », et il s'imprimait en haut de chaque feuille sauf la première. */
+        .jeu + .jeu { border-top: none; }
         .jeu:last-child { page-break-after: auto; break-after: auto; }
         @page { size: A4; margin: ${PAGE.margeMm}mm; }
     }
@@ -699,7 +712,8 @@
                     this._signesCombines(doc);
                     if (doc.fonts && doc.fonts.ready) await doc.fonts.ready;
                     const bilan = this._ajusterAuxPages(doc);
-                    if (bilan.reduites || bilan.scindees) console.log('[TeacherConsignePrint] calage :', bilan);
+                    bilan.pages = this._paginer(doc);
+                    console.log('[TeacherConsignePrint] calage :', JSON.stringify(bilan));
                 } catch (e) {
                     console.warn('[TeacherConsignePrint] calage des questions impossible, feuille imprimée telle quelle :', e);
                 }
@@ -781,7 +795,8 @@
          */
         _ajusterAuxPages(doc) {
             const pxParMm = 96 / 25.4;
-            const utileMm = PAGE.hauteurMm - 2 * PAGE.margeMm - PAGE.sureteMm;
+            // La place sous la ligne de tête de page (_paginer), moins la marge de sûreté.
+            const utileMm = PAGE.hauteurMm - 2 * PAGE.margeMm - PAGE.sureteMm - PAGE.enteteMm;
             const utile = utileMm * pxParMm;
             const hauteurDe = (el) => el.getBoundingClientRect().height;
             const bilan = { reduites: 0, scindees: 0 };
@@ -810,6 +825,66 @@
                 }
             }
             return bilan;
+        },
+
+        /**
+         * LES PAGES DE CHAQUE APPRENANT — voir « La numérotation des pages » en tête du fichier.
+         *
+         * Les blocs d'un jeu (la garde, puis les questions) sont rangés dans l'ordre : un bloc qui ne
+         * tient plus dans la place restante ouvre une page. Chaque page commence par sa ligne de
+         * tête, qui porte le saut de page : c'est ce rangement qui décide des pages, et le
+         * navigateur ne fait que l'appliquer. Rien n'est inséré avant que tout soit compté : une
+         * erreur en route laisse la feuille sans numéros, pas avec des numéros faux.
+         *
+         * @returns {number[]} le nombre de pages de chaque jeu
+         */
+        _paginer(doc) {
+            const pxParMm = 96 / 25.4;
+            const utile = (PAGE.hauteurMm - 2 * PAGE.margeMm - PAGE.sureteMm - PAGE.enteteMm) * pxParMm;
+            const pleine = (PAGE.hauteurMm - 2 * PAGE.margeMm) * pxParMm;
+            const fenetre = doc.defaultView;
+            const aInserer = [];   // [jeu, page] — posés à la fin, une fois tout compté
+            const comptes = [];
+
+            for (const jeu of doc.querySelectorAll('.jeu')) {
+                const pages = [];   // { premier: bloc qui ouvre la page, nb: pages qu'elle occupe }
+                let place = Infinity;
+                let pageNeuve = false;   // après une question coupée, la suivante repart en haut
+                for (const bloc of [...jeu.children]) {
+                    const hauteur = bloc.getBoundingClientRect().height;
+                    if (pageNeuve || place + hauteur > utile) {
+                        pages.push({ premier: bloc, nb: 1 });
+                        place = 0;
+                        pageNeuve = false;
+                    }
+                    if (hauteur > utile) {
+                        // Plus haute qu'une page : le navigateur la coupera ; on estime ses pages.
+                        pages[pages.length - 1].nb = Math.max(1, Math.ceil((hauteur + PAGE.enteteMm * pxParMm) / pleine));
+                        pageNeuve = true;
+                    }
+                    place += hauteur + (parseFloat(fenetre.getComputedStyle(bloc).marginBottom) || 0);
+                }
+
+                const total = pages.reduce((somme, p) => somme + p.nb, 0);
+                const nom = jeu.getAttribute('data-nom') || '';
+                let numero = 1;
+                pages.forEach((page, i) => {
+                    const entete = doc.createElement('div');
+                    entete.className = 'entete-page' + (i > 0 ? ' saut-avant' : '');
+                    const libelle = page.nb > 1 ? `pages ${numero}-${numero + page.nb - 1} / ${total}` : `page ${numero} / ${total}`;
+                    entete.innerHTML = `<span class="entete-nom"></span><span class="entete-numero"></span>`;
+                    entete.firstChild.textContent = nom;
+                    entete.lastChild.textContent = libelle;
+                    page.entete = entete;
+                    numero += page.nb;
+                });
+                for (const page of pages) aInserer.push([jeu, page]);
+                comptes.push(total);
+            }
+            // Les lignes de tête ont une hauteur fixe, comptée plus haut : les poser ne change rien
+            // au rangement des blocs.
+            for (const [jeu, page] of aInserer) jeu.insertBefore(page.entete, page.premier);
+            return comptes;
         },
 
         // Sert dans le texte ET dans les attributs (value, title, alt) : les guillemets doivent
