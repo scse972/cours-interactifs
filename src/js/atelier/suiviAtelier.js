@@ -173,7 +173,12 @@ const SuiviAtelier = {
     async _entrerCommeAgent() {
         if (!window.SessionAgent) return false;
         const p = new URLSearchParams(window.location.search);
-        if (!p.get('salle')) return false;
+        if (!p.get('salle')) {
+            // Le téléphone d'une salle (ou l'appli installée) n'entre jamais par GitHub : retour à l'accueil des salles.
+            if (!SessionAgent.telephoneDeSalle()) return false;
+            window.location.replace('appli.html');
+            return true;
+        }
         // Les droits du téléphone ont pu changer dans XEdu (gestes, parcours, écriture directe) : relus d'abord ;
         // hors ligne, ceux gardés sur le téléphone.
         try { await SessionAgent.rafraichir(p.get('serveur') || SessionAgent.apiDuSite()); } catch (_) { /* hors ligne */ }

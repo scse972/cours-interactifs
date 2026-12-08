@@ -312,6 +312,10 @@ const CopiesPapier = (() => {
         if (window._storageBackend !== 'xedu' || !provider || typeof provider._fetch !== 'function') {
             return indisponible('Les copies papier au téléphone n\'existent qu\'en mode Web, sur un serveur XEdu.');
         }
+        // Le téléphone d'une salle (ou l'appli installée) n'entre jamais par GitHub : sans salle, retour à l'accueil.
+        if (window.SessionAgent && !new URLSearchParams(window.location.search).get('salle') && SessionAgent.telephoneDeSalle()) {
+            return window.location.replace('appli.html');
+        }
         if (window.SessionAgent && new URLSearchParams(window.location.search).get('salle')) {
             agent = SessionAgent.activerDepuisAdresse();
             if (!agent) return window.location.replace('appli.html');

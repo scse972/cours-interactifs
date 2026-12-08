@@ -122,7 +122,18 @@ const SessionAgent = (function () {
 
     const aLeGeste = (agent, geste) => !!(agent && (agent.gestes || []).includes(geste));
 
-    return { apiDuSite, appairer, rafraichir, rafraichirTout, oublier, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, appel, _lire: lire };
+    /**
+     * Vrai sur le téléphone d'une salle : une salle suivie, ou l'appli installée (ouverte en plein écran). Une page de
+     * l'appli ouverte là sans salle dans son adresse (l'appli installée avant le 08/12 démarrait sur suiviAtelier.html)
+     * retourne à l'accueil des salles, JAMAIS à la connexion GitHub : au téléphone, tout passe par le QR de XEdu.
+     */
+    function telephoneDeSalle() {
+        if (salles().length) return true;
+        try { if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true; } catch (_) { /* rien */ }
+        return window.navigator.standalone === true;
+    }
+
+    return { apiDuSite, appairer, rafraichir, rafraichirTout, oublier, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, telephoneDeSalle, appel, _lire: lire };
 })();
 
 window.SessionAgent = SessionAgent;
