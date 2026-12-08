@@ -34,6 +34,9 @@ const AppliXedu = (function () {
     function afficher() {
         const zone = $('ax-salles');
         const toutes = SessionAgent.salles();
+        // « Rejoindre une salle » : dépliée sans salle, repliée (« Rejoindre une autre salle ») dès qu'il y en a une.
+        $('ax-rejoindre').open = !toutes.length;
+        $('ax-rejoindre-titre').textContent = toutes.length ? '＋ Rejoindre une autre salle' : 'Rejoindre une salle';
         if (!toutes.length) {
             zone.innerHTML = '<div class="ax-carte"><h2>Aucune salle</h2><p class="ax-meta">Ce téléphone ne suit encore aucun fichier XEdu.</p></div>';
             return;
@@ -71,16 +74,19 @@ const AppliXedu = (function () {
         afficher();
     }
 
-    // L'installation (Chrome, Edge, Android) : le navigateur propose ; ailleurs (iPhone), le geste « Sur l'écran d'accueil ».
+    // L'installation (Chrome, Edge, Android) : la carte ne paraît que si le navigateur PROPOSE l'installation
+    // (beforeinstallprompt, qu'il ne lance pas quand l'appli est déjà installée) ; sur iPhone, qui ne le dit jamais,
+    // le geste « Sur l'écran d'accueil ». Dans l'appli installée, rien.
     function installation() {
         const autonome = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
         if (autonome || navigator.standalone) return;
-        $('ax-installer').hidden = false;
         if (/iphone|ipad|ipod/i.test(navigator.userAgent)) {
+            $('ax-installer').hidden = false;
             $('ax-installer-aide').textContent = 'Sur iPhone : bouton Partager, puis « Sur l\'écran d\'accueil ».';
         }
         window.addEventListener('beforeinstallprompt', (e) => {
             e.preventDefault();
+            $('ax-installer').hidden = false;
             const bouton = $('ax-installer-bouton');
             bouton.hidden = false;
             bouton.onclick = async () => { e.prompt(); await e.userChoice.catch(() => null); $('ax-installer').hidden = true; };

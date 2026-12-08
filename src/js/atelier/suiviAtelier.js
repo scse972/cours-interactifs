@@ -265,6 +265,34 @@ const SuiviAtelier = {
         }
         this._message('msg-eval',
             `Proposition envoyée : ${this._nombre(points)} / ${this._nombre(question.points)}, à valider dans XEdu.`, 'info');
+        this._etatEnregistre(true);
+    },
+
+    /**
+     * L'état du bouton de la correction (08/12/2026, demande de l'utilisateur) : une fois enregistrée ou proposée, le
+     * bouton dit « ✓ Corrigé » / « ✓ Proposé à XEdu », grisé, et « ← Annuler » devient « ← Retour » ; dès que les
+     * points ou l'appréciation changent, « Enregistrer la correction » (ou « Proposer ») et « ← Annuler » reviennent.
+     */
+    _etatEnregistre(fait) {
+        const bouton = document.getElementById('btn-direct');
+        const quitter = document.getElementById('lien-quitter-eval');
+        if (this.contexte) this.contexte.enregistre = fait;
+        if (bouton.dataset.libelle === undefined) bouton.dataset.libelle = bouton.textContent;
+        const proposer = !!(this.contexte && this.contexte.proposer);
+        bouton.disabled = fait;
+        bouton.textContent = fait ? (proposer ? '✓ Proposé à XEdu' : '✓ Corrigé')
+                                  : (proposer ? '📤 Proposer à XEdu' : bouton.dataset.libelle);
+        if (quitter) quitter.textContent = fait ? '← Retour' : '← Annuler';
+        if (!this._suiviModification) {
+            this._suiviModification = true;
+            const rouvrir = () => {
+                if (!this.contexte || !this.contexte.enregistre) return;
+                this._etatEnregistre(false);
+                this._message('msg-eval', '');
+            };
+            document.getElementById('champ-points').addEventListener('input', rouvrir);
+            document.getElementById('champ-appreciation').addEventListener('input', rouvrir);
+        }
     },
 
     /**
@@ -1015,6 +1043,7 @@ const SuiviAtelier = {
         const btnDirect = document.getElementById('btn-direct');
         if (btnDirect.dataset.libelle === undefined) btnDirect.dataset.libelle = btnDirect.textContent;
         btnDirect.textContent = proposer ? '📤 Proposer à XEdu' : btnDirect.dataset.libelle;
+        this._etatEnregistre(false);
         const repliAppreciations = document.getElementById('bloc-appreciation-bonus').closest('details');
         if (repliAppreciations) repliAppreciations.hidden = proposer;
 
@@ -1158,6 +1187,7 @@ const SuiviAtelier = {
         document.getElementById('eval-deja').textContent = this._avisDejaCorrigee(donnees);
         this._message('msg-eval',
             `Correction enregistrée : ${this._nombre(points)} / ${this._nombre(question.points)}.`, 'info');
+        this._etatEnregistre(true);
         await this._autresAttentes(token, questionId, 'eval-autres');
     },
 

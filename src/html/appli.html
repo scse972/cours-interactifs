@@ -29,6 +29,9 @@
         .ax-sous { font-size: 0.85rem; color: #5d6d7e; margin: 0 0 1rem 0; }
         .ax-carte { background: white; border-radius: 10px; padding: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 0.75rem; }
         .ax-carte h2 { font-size: 1rem; margin: 0 0 0.25rem 0; color: #1b4f72; }
+        /* « Rejoindre une salle » : repliée dès qu'une salle est suivie, dépliée sinon. */
+        details.ax-carte > summary { font-size: 1rem; font-weight: 700; color: #1b4f72; cursor: pointer; }
+        details.ax-carte[open] > summary { margin-bottom: 0.25rem; }
         .ax-meta { font-size: 0.8rem; color: #5d6d7e; margin: 0 0 0.75rem 0; }
         .ax-serveur { font-size: 0.75rem; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.04em; margin: 1rem 0 0.4rem 0.2rem; }
         .ax-geste { display: block; width: 100%; text-align: left; padding: 0.8rem 1rem; margin: 0.4rem 0 0 0; border-radius: 8px;
@@ -60,14 +63,14 @@
         <button class="ax-bouton" id="ax-installer-bouton" type="button" hidden>Installer</button>
     </div>
 
-    <div class="ax-carte">
-        <h2>Rejoindre une salle</h2>
+    <details class="ax-carte" id="ax-rejoindre" open>
+        <summary id="ax-rejoindre-titre">Rejoindre une salle</summary>
         <p class="ax-meta">Scannez avec l'appareil photo le QR affiché dans XEdu (📱 de « Copies à corriger »), ou tapez son code.</p>
         <form class="ax-ligne" id="ax-form-code">
             <input type="text" id="ax-code" autocomplete="off" placeholder="ABCD-EFGH" maxlength="12">
             <button type="submit">Rejoindre</button>
         </form>
-    </div>
+    </details>
 </div>
 <script>
     document.addEventListener('DOMContentLoaded', function () { AppliXedu.init(); });

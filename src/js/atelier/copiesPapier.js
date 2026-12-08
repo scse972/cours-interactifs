@@ -321,12 +321,23 @@ const CopiesPapier = (() => {
             if (!agent) return window.location.replace('appli.html');
             if (!SessionAgent.aLeGeste(agent, 'copies')) return indisponible('Ce téléphone n\'a pas le geste « Copies papier » dans cette salle.');
             $('cp-formateur').textContent = `📱 ${agent.nom} · ${agent.nomSalle || ''}`;
-            // Les liens de la page gardent la salle : « Correction en salle » si l'agent en a le geste, sinon l'accueil.
+            // Les liens de la page gardent la salle : « Correction en salle » si l'agent en a le geste, et toujours
+            // « ↩ Salles », le retour direct à l'accueil des salles (sans repasser par la correction en salle).
             const lien = document.querySelector('.cp-titre a');
             if (lien) {
                 const atelier = SessionAgent.aLeGeste(agent, 'atelier') || SessionAgent.aLeGeste(agent, 'question');
-                lien.href = atelier ? SessionAgent.adressePage('suiviAtelier.html', agent.api, agent.salle) : 'appli.html';
-                if (!atelier) lien.textContent = '↩ Salles';
+                const liens = document.createElement('span');
+                liens.style.display = 'flex';
+                liens.style.gap = '0.8rem';
+                lien.replaceWith(liens);
+                if (atelier) {
+                    lien.href = SessionAgent.adressePage('suiviAtelier.html', agent.api, agent.salle);
+                    liens.appendChild(lien);
+                }
+                const salles = document.createElement('a');
+                salles.href = 'appli.html';
+                salles.textContent = '↩ Salles';
+                liens.appendChild(salles);
             }
         } else {
             let moi = null;
