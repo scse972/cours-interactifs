@@ -26,6 +26,9 @@ const CopiesPapier = (() => {
     let minuterie = null;
     let essais = 0;
     let releves = new Map();   // idDepot → releveLe (copies/mes-depots)
+    // 📱 Le téléphone d'une salle XEdu (?salle=…&serveur=…, sessionAgent.js, 08/12/2026) : chaque copie de la file
+    // garde SA salle ({ api, idSalle }) et part avec elle, même si la page a changé de salle depuis.
+    let agent = null;
 
     const $ = (id) => document.getElementById(id);
 
@@ -149,7 +152,9 @@ const CopiesPapier = (() => {
                 continue;
             }
             if (!slug) { message(`${f.name} : pas de QRCode lisible — choisissez d'abord le parcours.`, true); continue; }
-            await ecrireElement({ id: uuid(), slug, nom, blob, qr, ajouteLe: new Date().toISOString(), etat: 'file', message: null });
+            const salle = salleDeLaCopie(slug);
+            if (salle === false) { message(`${f.name} : le parcours de ce QRCode n'est suivi par aucune salle de ce téléphone.`, true); continue; }
+            await ecrireElement({ id: uuid(), slug, nom, blob, qr, salle, ajouteLe: new Date().toISOString(), etat: 'file', message: null });
             ajoutees++;
         }
         if (ajoutees) message(`${ajoutees} copie(s) en file${viaQR ? `, dont ${viaQR} rangée(s) par leur QRCode` : ''}.`);
@@ -159,14 +164,33 @@ const CopiesPapier = (() => {
 
     /* ── Envoyer ─────────────────────────────────────────────────────────── */
 
+    /** La salle d'une copie : null (formateur connecté), { api, idSalle }, ou false (aucune salle ne suit ce parcours). */
+    function salleDeLaCopie(slug) {
+        if (!agent) return null;
+        if ((agent.slugs || []).includes(slug)) return { api: agent.api, idSalle: agent.salle };
+        const autre = SessionAgent.sallePourSlug(agent.api, slug);
+        return autre ? { api: agent.api, idSalle: autre.idSalle } : false;
+    }
+
+    /** Pose l'agent de la salle d'une copie le temps de son envoi ; rend de quoi revenir à celui de la page. */
+    function avecSalle(e) {
+        if (!agent || !e.salle) return () => {};
+        const avant = window.XEDU_AGENT;
+        if (!SessionAgent.activer(e.salle.api, e.salle.idSalle)) {
+            window.XEDU_AGENT = avant;
+            throw Object.assign(new Error('ce téléphone ne suit plus la salle de cette copie'), { status: 403 });
+        }
+        return () => { window.XEDU_AGENT = avant; };
+    }
+
     async function appelJson(methode, route, corps) {
         return provider._fetch(methode, route, { corps, formateur: true });
     }
 
     async function envoyerMorceau(idPiece, n, blob) {
-        const r = await fetch(provider._base() + `copies/pieces/${encodeURIComponent(idPiece)}/morceaux/${n}`, {
-            method: 'POST', credentials: 'same-origin', cache: 'no-store',
-            headers: { 'X-Xedu': '1', 'Content-Type': 'application/octet-stream' }, body: blob,
+        const headers = Object.assign(provider._entetes(null), { 'Content-Type': 'application/octet-stream' });
+        const r = await fetch(provider._adresse(`copies/pieces/${encodeURIComponent(idPiece)}/morceaux/${n}`), {
+            method: 'POST', credentials: agent ? 'omit' : 'same-origin', cache: 'no-store', headers, body: blob,
         });
         const j = await r.json().catch(() => null);
         if (!r.ok || !j || !j.ok) throw Object.assign(new Error((j && j.message) || 'HTTP ' + r.status), { status: r.status, code: j && j.code });
@@ -174,6 +198,11 @@ const CopiesPapier = (() => {
     }
 
     async function envoyerUn(e) {
+        const revenir = avecSalle(e);
+        try { await envoyerDansSaSalle(e); } finally { revenir(); }
+    }
+
+    async function envoyerDansSaSalle(e) {
         const empreinte = e.sha256 || await sha256(e.blob);
         if (!e.sha256) { e.sha256 = empreinte; await ecrireElement(e); }
         const d = await appelJson('POST', 'copies/deposer', { slug: e.slug, piece: { idPiece: e.id, nom: e.nom, taille: e.blob.size, sha256: empreinte } });
@@ -183,7 +212,7 @@ const CopiesPapier = (() => {
             await envoyerMorceau(e.id, n, e.blob.slice(n * TAILLE_MORCEAU, (n + 1) * TAILLE_MORCEAU));
         }
         // Envoyée : la photo quitte le téléphone, la ligne reste pour suivre son état.
-        await ecrireElement({ id: e.id, slug: e.slug, nom: e.nom, qr: e.qr, ajouteLe: e.ajouteLe, etat: 'envoyee', message: null });
+        await ecrireElement({ id: e.id, slug: e.slug, nom: e.nom, qr: e.qr, salle: e.salle || null, ajouteLe: e.ajouteLe, etat: 'envoyee', message: null });
     }
 
     async function envoyer() {
@@ -272,6 +301,7 @@ const CopiesPapier = (() => {
     }
 
     function aConnecter() {
+        if (agent) { window.location.replace('appli.html'); return; }
         const ici = window.location.pathname + window.location.search;
         window.location.replace((window.BASE || '') + '/src/html/teacher-login.html?retour=' + encodeURIComponent(ici));
     }
@@ -282,11 +312,25 @@ const CopiesPapier = (() => {
         if (window._storageBackend !== 'xedu' || !provider || typeof provider._fetch !== 'function') {
             return indisponible('Les copies papier au téléphone n\'existent qu\'en mode Web, sur un serveur XEdu.');
         }
-        let moi = null;
-        try { moi = await provider.authMoi(); } catch (_) { moi = null; }
-        if (!moi || !moi.connecte) return aConnecter();
-        if (moi.statut !== 'approuve') return indisponible('Compte en attente : un administrateur du serveur XEdu doit l\'approuver.');
-        $('cp-formateur').textContent = '👤 ' + moi.login;
+        if (window.SessionAgent && new URLSearchParams(window.location.search).get('salle')) {
+            agent = SessionAgent.activerDepuisAdresse();
+            if (!agent) return window.location.replace('appli.html');
+            if (!SessionAgent.aLeGeste(agent, 'copies')) return indisponible('Ce téléphone n\'a pas le geste « Copies papier » dans cette salle.');
+            $('cp-formateur').textContent = `📱 ${agent.nom} · ${agent.nomSalle || ''}`;
+            // Les liens de la page gardent la salle : « Correction en salle » si l'agent en a le geste, sinon l'accueil.
+            const lien = document.querySelector('.cp-titre a');
+            if (lien) {
+                const atelier = SessionAgent.aLeGeste(agent, 'atelier') || SessionAgent.aLeGeste(agent, 'question');
+                lien.href = atelier ? SessionAgent.adressePage('suiviAtelier.html', agent.api, agent.salle) : 'appli.html';
+                if (!atelier) lien.textContent = '↩ Salles';
+            }
+        } else {
+            let moi = null;
+            try { moi = await provider.authMoi(); } catch (_) { moi = null; }
+            if (!moi || !moi.connecte) return aConnecter();
+            if (moi.statut !== 'approuve') return indisponible('Compte en attente : un administrateur du serveur XEdu doit l\'approuver.');
+            $('cp-formateur').textContent = '👤 ' + moi.login;
+        }
 
         const donnees = await staticJson.get('/parcours/cours.json');
         parcours = window.Parcours ? Parcours.trierParcours(Parcours.parcoursEnLigne((donnees && donnees.parcours) || [])) : ((donnees && donnees.parcours) || []);

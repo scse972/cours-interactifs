@@ -35,7 +35,36 @@ XeduProvider.prototype.setEleve = function (slug, token) {
     this._eleve = (slug && token) ? { slug: String(slug), token: String(token) } : null;
 };
 
+// L'AGENT d'une salle XEdu (08/12/2026, docs/etude-xedu-web-independant.md § 10 ter dans XSpro) : le téléphone d'un
+// évaluateur, relié à un fichier XEdu par le QR de sa salle. Posé par src/js/atelier/sessionAgent.js d'après l'adresse
+// de la page (?salle=…&serveur=…) : { api, idAgent, jeton, salle }. Chaque appel porte alors l'en-tête
+// « Agent <id>:<jeton> » et nomme la salle ; le serveur ne lui ouvre que la partition du formateur de cette salle, ses
+// parcours et ses gestes. Ni cookie ni apprenant de l'onglet.
+XeduProvider.prototype._agent = function () {
+    return (typeof window !== 'undefined' && window.XEDU_AGENT && window.XEDU_AGENT.salle) ? window.XEDU_AGENT : null;
+};
+
+/** Les en-têtes d'un appel (aussi pour les envois d'octets de copiesPapier.js). */
+XeduProvider.prototype._entetes = function (qui) {
+    const headers = { 'X-Xedu': '1', 'Accept': 'application/json' };
+    const agent = this._agent();
+    if (agent) headers['X-Relais-Auth'] = 'Agent ' + agent.idAgent + ':' + agent.jeton;
+    else if (qui) headers['X-Relais-Auth'] = 'Eleve ' + encodeURIComponent(qui.slug) + ':' + encodeURIComponent(qui.token);
+    return headers;
+};
+
+/** L'adresse d'une route, avec la salle de l'agent s'il y en a un. */
+XeduProvider.prototype._adresse = function (route, query) {
+    const q = Object.assign({}, query || {});
+    const agent = this._agent();
+    if (agent) q.salle = agent.salle;
+    const chaine = new URLSearchParams(q).toString();
+    return this._base() + route + (chaine ? '?' + chaine : '');
+};
+
 XeduProvider.prototype._base = function () {
+    const agent = this._agent();
+    if (agent && agent.api) return String(agent.api).replace(/\/?$/, '/');
     if (/^https?:\/\//.test(this._url)) return this._url.replace(/\/?$/, '/');
     const base = (window.BASE || '').replace(/\/$/, '');
     return base + '/' + this._url.replace(/^\//, '').replace(/\/?$/, '/');
@@ -57,13 +86,11 @@ XeduProvider.prototype._identiteEleve = function () {
  * `eleve` : une identité d'apprenant imposée pour cet appel (eleveMoi).
  */
 XeduProvider.prototype._fetch = async function (methode, route, { query = null, corps, eleve = null, formateur = false } = {}) {
-    let url = this._base() + route;
-    if (query) url += '?' + new URLSearchParams(query).toString();
-    const headers = { 'X-Xedu': '1', 'Accept': 'application/json' };
+    const url = this._adresse(route, query);
     // Les gestes du formateur (connexion, sortie, formateurs) ne portent jamais l'apprenant de l'onglet.
     const qui = eleve || (formateur ? null : this._identiteEleve());
-    if (qui) headers['X-Relais-Auth'] = 'Eleve ' + encodeURIComponent(qui.slug) + ':' + encodeURIComponent(qui.token);
-    const options = { method: methode, headers, credentials: 'same-origin', cache: 'no-store' };
+    const headers = this._entetes(qui);
+    const options = { method: methode, headers, credentials: this._agent() ? 'omit' : 'same-origin', cache: 'no-store' };
     if (corps !== undefined) { headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(corps); }
 
     const controleur = new AbortController();
