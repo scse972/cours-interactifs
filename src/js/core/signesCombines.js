@@ -20,7 +20,9 @@
     const SIGNE = /(\S[̀-ͯ⃐-⃿]+[₀-ₜ]*)/;
     const CLASSE = 'signe-combine';
     const EXCLUS = 'script, style, textarea, select, option, title, svg, code, pre, [contenteditable], .' + CLASSE;
-    const POLICES = "'Segoe UI Symbol', 'STIX Two Math', 'DejaVu Serif', 'Cambria Math', serif";
+    // Segoe UI Symbol sous Windows ; DejaVu Sans sous Linux (Linux Mint des postes élèves, 08/12/2026 : sans
+    // empattements comme le texte du site) ; STIX sur Mac ; puis les autres.
+    const POLICES = "'Segoe UI Symbol', 'DejaVu Sans', 'STIX Two Math', 'DejaVu Serif', 'Cambria Math', serif";
 
     /** Découpe un texte en morceaux : les pairs sont du texte, les impairs des signes combinés. null : rien à faire. */
     function decouper(texte) {
