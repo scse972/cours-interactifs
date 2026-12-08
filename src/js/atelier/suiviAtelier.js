@@ -165,14 +165,18 @@ const SuiviAtelier = {
     // ------------------------------------------------------------------------
     // L'appli (appli.html) ouvre cette page avec ?salle=…&serveur=… : le téléphone est un AGENT de cette salle,
     // relié par son QR (sessionAgent.js). Ni GitHub ni mot de passe ; le serveur ne lui ouvre que les parcours et
-    // les gestes que le formateur lui a donnés. En écriture « mixte » (réglage du fichier dans XEdu), une question
-    // ouverte par son QR n'écrit rien : la note part en PROPOSITION, validée ou non dans « Copies à corriger ».
+    // les gestes que le formateur lui a donnés. Sans « Corrections écrites directement » (réglé PAR TÉLÉPHONE dans XEdu,
+    // décoché par défaut), une question ouverte par son QR n'écrit rien : la note part en PROPOSITION, validée ou non
+    // dans « Copies à corriger ». Les droits sont relus au serveur à chaque ouverture de la page.
 
     /** Rend vrai si la page est celle d'un agent (entrée faite, ou salle inconnue dite). */
     async _entrerCommeAgent() {
         if (!window.SessionAgent) return false;
         const p = new URLSearchParams(window.location.search);
         if (!p.get('salle')) return false;
+        // Les droits du téléphone ont pu changer dans XEdu (gestes, parcours, écriture directe) : relus d'abord ;
+        // hors ligne, ceux gardés sur le téléphone.
+        try { await SessionAgent.rafraichir(p.get('serveur') || SessionAgent.apiDuSite()); } catch (_) { /* hors ligne */ }
         const agent = SessionAgent.activerDepuisAdresse();
         if (!agent) {
             window.location.replace('appli.html');
@@ -231,7 +235,7 @@ const SuiviAtelier = {
         return 'ailleurs';
     },
 
-    /** En écriture mixte, la correction d'une question ouverte par son QR part en proposition. */
+    /** Sans écriture directe (réglage du téléphone dans la salle), la correction d'une question ouverte par son QR part en proposition. */
     _doitProposer(origine, rituel) {
         const a = this.agent;
         if (!a || a.ecritureDirecte) return false;

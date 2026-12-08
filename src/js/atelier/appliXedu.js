@@ -46,7 +46,7 @@ const AppliXedu = (function () {
             liste.forEach(({ salle }) => {
                 const gestes = GESTES.filter((g) => (salle.gestes || []).includes(g.nom))
                 html += `<div class="ax-carte"><h2>${echapper(salle.nom)}</h2>
-                    <p class="ax-meta">Formateur : ${echapper(salle.formateur || '?')} · ${(salle.slugs || []).length} parcours · ${salle.ecritureDirecte ? 'corrections écrites directement' : 'questions scannées validées dans XEdu'}</p>
+                    <p class="ax-meta">Formateur : ${echapper(salle.formateur || '?')} · ${(salle.slugs || []).length} parcours · ${salle.ecritureDirecte ? 'vos corrections sont écrites directement' : 'vos questions scannées sont validées dans XEdu'}</p>
                     ${gestes.map((g) => `<button class="ax-geste" type="button" data-page="${g.page}" data-plus='${JSON.stringify(g.plus || {})}' data-api="${echapper(api)}" data-salle="${echapper(salle.idSalle)}">${g.titre}<small>${g.aide}</small></button>`).join('')
                     || '<p class="ax-meta">Aucun geste permis : voir le formateur.</p>'}
                 </div>`;
