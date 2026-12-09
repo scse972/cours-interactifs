@@ -415,7 +415,22 @@ const CopiesPapier = (() => {
         window.location.replace((window.BASE || '') + '/src/html/teacher-login.html?retour=' + encodeURIComponent(ici));
     }
 
+    // Les explications de la page : sous un « i », ouvertes et refermées d'un toucher (09/12/2026, demande de
+    // l'utilisateur : l'information reste, sans encombrer la page).
+    function brancherIndications() {
+        document.querySelectorAll('.cp-info').forEach((b) => {
+            const texte = document.getElementById(b.getAttribute('aria-controls'));
+            if (!texte) return;
+            b.addEventListener('click', () => {
+                const ouvrir = texte.hidden;
+                texte.hidden = !ouvrir;
+                b.setAttribute('aria-expanded', String(ouvrir));
+            });
+        });
+    }
+
     async function init() {
+        brancherIndications();
         try { await storage.init(); } catch (_) { /* repli ci-dessous */ }
         provider = window._storageProvider;
         if (window._storageBackend !== 'xedu' || !provider || typeof provider._fetch !== 'function') {

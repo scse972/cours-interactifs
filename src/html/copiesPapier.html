@@ -38,7 +38,15 @@
         .cp-carte { background: white; border-radius: 10px; padding: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 0.75rem; }
         .cp-carte h2 { font-size: 1rem; margin: 0 0 0.75rem 0; color: #1b4f72; }
         .cp-label { display: block; font-size: 0.85rem; font-weight: 600; color: #34495e; margin: 0.5rem 0 0.3rem 0; }
-        .cp-aide { font-size: 0.8rem; color: #5d6d7e; margin: 0.3rem 0 0 0; }
+        /* Une explication reste sous un « i », ouverte d'un toucher (09/12/2026, demande de l'utilisateur). */
+        .cp-entete { display: flex; align-items: center; gap: 0.4rem; margin: 0.5rem 0 0.3rem 0; }
+        .cp-entete .cp-label { margin: 0; }
+        .cp-carte h2.cp-entete { margin: 0 0 0.75rem 0; }
+        .cp-info { flex: none; width: 1.5rem; height: 1.5rem; padding: 0; border: 1px solid #8ea3b5; border-radius: 50%;
+                   background: white; color: #5d6d7e; font: italic 700 0.85rem Georgia, serif; cursor: pointer; }
+        .cp-info[aria-expanded="true"] { background: #1b4f72; border-color: #1b4f72; color: white; }
+        .cp-aide { font-size: 0.8rem; color: #5d6d7e; margin: 0 0 0.5rem 0; background: #f4f8fb; border-radius: 6px;
+                   padding: 0.45rem 0.6rem; }
         select, .cp-bouton { width: 100%; box-sizing: border-box; font-size: 1rem; padding: 0.7rem; border-radius: 8px; }
         select { border: 1px solid #bcc9d4; background: white; }
         .cp-bouton { background: #1b4f72; color: white; border: none; font-weight: 700; cursor: pointer; margin-top: 0.75rem; }
@@ -79,15 +87,22 @@
 
         <div class="cp-carte" id="cp-prendre" hidden>
             <h2>Photographier une copie</h2>
-            <label class="cp-label" for="cp-parcours">Parcours, si aucune page n'a de QRCode lisible</label>
+            <div class="cp-entete">
+                <label class="cp-label" for="cp-parcours">Parcours, si aucune page n'a de QRCode lisible</label>
+                <button type="button" class="cp-info" aria-controls="cp-aide-parcours" aria-expanded="false" title="Explication">i</button>
+            </div>
+            <p class="cp-aide" id="cp-aide-parcours" hidden>Le QRCode imprimé sur la copie désigne lui-même son parcours ; sans
+                lui, la copie va dans le parcours choisi ici, et le bureau la rapprochera de l'apprenant.</p>
             <select id="cp-parcours"></select>
-            <p class="cp-aide">Le QRCode imprimé sur la copie désigne lui-même son parcours ; sans lui, la copie va dans le
-                parcours choisi ici, et le bureau la rapprochera de l'apprenant.</p>
             <input type="file" id="cp-fichiers" accept="image/*,application/pdf" capture="environment" multiple hidden>
             <div id="cp-copie" hidden>
+                <div class="cp-entete">
+                    <span class="cp-label">Pages de cette copie</span>
+                    <button type="button" class="cp-info" aria-controls="cp-aide-pages" aria-expanded="false" title="Explication">i</button>
+                </div>
+                <p class="cp-aide" id="cp-aide-pages" hidden>Les pages de CETTE copie, dans l'ordre (← → pour les remettre en
+                    ordre). Il en manque ? Elles partiront dans un autre envoi. Une autre copie : un autre envoi.</p>
                 <div class="cp-pages" id="cp-pages"></div>
-                <p class="cp-aide">Les pages de CETTE copie, dans l'ordre (← → pour les remettre en ordre). Il en manque ? Elles
-                    partiront dans un autre envoi. Une autre copie : un autre envoi.</p>
                 <button type="button" class="cp-bouton" id="cp-envoyer">📤 Envoyer cette copie</button>
             </div>
             <button type="button" class="cp-bouton" id="cp-photographier">📷 Photographier la première page</button>
@@ -96,10 +111,12 @@
         </div>
 
         <div class="cp-carte" id="cp-suivi" hidden>
-            <h2>Envois</h2>
+            <h2 class="cp-entete">Envois
+                <button type="button" class="cp-info" aria-controls="cp-aide-envois" aria-expanded="false" title="Explication">i</button>
+            </h2>
+            <p class="cp-aide" id="cp-aide-envois" hidden>Les photos attendent ici sans réseau et partent d'elles-mêmes dès qu'il
+                revient. Une copie « relevée » est arrivée dans « Copies à corriger » ; elle est alors effacée du serveur.</p>
             <ul class="cp-liste" id="cp-liste"></ul>
-            <p class="cp-aide">Les photos attendent ici sans réseau et partent d'elles-mêmes dès qu'il revient. Une copie
-                « relevée » est arrivée dans « Copies à corriger » ; elle est alors effacée du serveur.</p>
         </div>
     </div>
 <script>
