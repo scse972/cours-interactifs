@@ -1,14 +1,19 @@
 // ============================================================================
 // COPIES PAPIER — XEdu au téléphone, mode Web sur un serveur XEdu (lot 4, 29/11/2026)
 // ============================================================================
-// On photographie les copies papier ; chaque photo part au serveur XEdu RANGÉE PAR PARCOURS — le slug lu sur le
+// On photographie les copies papier ; chaque copie part au serveur XEdu RANGÉE PAR PARCOURS — le slug lu sur un
 // QRCode imprimé de la copie (format XSQ1, qrCharge.js), sinon le parcours choisi — et le fichier XEdu qui a ce
 // parcours la relève dans « Copies à corriger », où le bureau relit le QRCode pour viser l'apprenant et la question.
 // La connexion est celle du formateur (GitHub, cookie du serveur), la même que pour « Correction en salle ».
 //
-// Hors ligne : les photos attendent dans une file IndexedDB et repartent d'elles-mêmes (15 s, 30 s, 1 min, 2 min,
+// « Une copie = un envoi » (09/12/2026, décision de l'utilisateur) : les pages d'une copie forment un bloc (p1, p2…,
+// remises en ordre par ← →) qui part en UN envoi — au bureau, une demande et une fiche. Une copie scannée en partie
+// part telle quelle : le bureau corrige ce qu'elle montre, le reste attend un autre envoi, traité de la même façon.
+// Le bloc en cours est gardé dans la file (état « brouillon ») : une page photographiée survit au rechargement.
+//
+// Hors ligne : les copies attendent dans une file IndexedDB et repartent d'elles-mêmes (15 s, 30 s, 1 min, 2 min,
 // puis 5 min), par morceaux de 4 Mio contrôlés par SHA-256 (le socle du serveur, serveur/socle/pieces.php dans XSpro).
-// Une photo est réduite à 2400 px de côté. Un PDF part tel quel, au parcours choisi (son QRCode est relu au bureau).
+// Une photo est réduite à 2400 px de côté. Un PDF part tel quel (son QRCode est relu au bureau).
 //
 // ⚠️ Comme suiviAtelier.js : cette page parle au stockage et au serveur, JAMAIS au tableau de bord.
 // ============================================================================
@@ -26,6 +31,8 @@ const CopiesPapier = (() => {
     let minuterie = null;
     let essais = 0;
     let releves = new Map();   // idDepot → releveLe (copies/mes-depots)
+    let brouillon = null;      // la copie en cours : { id, etat: 'brouillon', pages: [{ idPiece, nom, blob, slug, qr }] }
+    let urlsVignettes = [];
     // 📱 Le téléphone d'une salle XEdu (?salle=…&serveur=…, sessionAgent.js, 08/12/2026) : chaque copie de la file
     // garde SA salle ({ api, idSalle }) et part avec elle, même si la page a changé de salle depuis.
     let agent = null;
@@ -131,14 +138,22 @@ const CopiesPapier = (() => {
 
     const libelleParcours = (slug) => { const p = parcours.find((x) => x.slug === slug); return p ? (p.label || p.slug) : slug; };
 
-    /* ── Prendre les copies ──────────────────────────────────────────────── */
+    /* ── La copie en cours : ses pages, dans l'ordre ─────────────────────── */
 
-    async function ajouterFichiers(liste) {
-        const choisi = $('cp-parcours').value;
+    const sansPage = () => !brouillon || !brouillon.pages.length;
+
+    async function garderBrouillon() {
+        if (!brouillon) return;
+        if (brouillon.pages.length) await ecrireElement(brouillon);
+        else { await retirerElement(brouillon.id); brouillon = null; }
+    }
+
+    async function ajouterPages(liste) {
+        if (!brouillon) brouillon = { id: uuid(), etat: 'brouillon', pages: [], ajouteLe: new Date().toISOString() };
         let ajoutees = 0, viaQR = 0;
         for (const f of liste) {
             const pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-            let blob = f, slug = choisi, qr = false, nom = f.name || 'copie';
+            let blob = f, slug = null, qr = false, nom = f.name || 'page';
             try {
                 if (!pdf) {
                     const img = await imageDe(f);
@@ -151,15 +166,92 @@ const CopiesPapier = (() => {
                 message(`${f.name} : ${e.message}`, true);
                 continue;
             }
-            if (!slug) { message(`${f.name} : pas de QRCode lisible — choisissez d'abord le parcours.`, true); continue; }
-            const salle = salleDeLaCopie(slug);
-            if (salle === false) { message(`${f.name} : le parcours de ce QRCode n'est suivi par aucune salle de ce téléphone.`, true); continue; }
-            await ecrireElement({ id: uuid(), slug, nom, blob, qr, salle, ajouteLe: new Date().toISOString(), etat: 'file', message: null });
+            brouillon.pages.push({ idPiece: uuid(), nom, blob, slug, qr });
             ajoutees++;
         }
-        if (ajoutees) message(`${ajoutees} copie(s) en file${viaQR ? `, dont ${viaQR} rangée(s) par leur QRCode` : ''}.`);
+        await garderBrouillon();
+        afficherCopie();
+        if (ajoutees === 1) message(viaQR ? 'Page ajoutée, QRCode lu.' : 'Page ajoutée.');
+        else if (ajoutees > 1) message(`${ajoutees} pages ajoutées${viaQR ? `, dont ${viaQR} avec un QRCode lu` : ''}.`);
+    }
+
+    async function deplacerPage(i, sens) {
+        const j = i + sens;
+        if (sansPage() || j < 0 || j >= brouillon.pages.length) return;
+        [brouillon.pages[i], brouillon.pages[j]] = [brouillon.pages[j], brouillon.pages[i]];
+        await garderBrouillon();
+        afficherCopie();
+    }
+
+    async function retirerPage(i) {
+        if (sansPage()) return;
+        brouillon.pages.splice(i, 1);
+        await garderBrouillon();
+        afficherCopie();
+    }
+
+    // La copie en file : rangée par le premier QRCode lu sur ses pages, sinon par le parcours choisi.
+    async function envoyerCopie() {
+        if (sansPage()) return;
+        const lue = brouillon.pages.find((p) => p.qr && p.slug);
+        const slug = lue ? lue.slug : $('cp-parcours').value;
+        if (!slug) return message('Aucune page n\'a de QRCode lisible : choisissez le parcours, puis envoyez.', true);
+        const salle = salleDeLaCopie(slug);
+        if (salle === false) return message('Le parcours de cette copie n\'est suivi par aucune salle de ce téléphone.', true);
+        const n = brouillon.pages.length;
+        await ecrireElement(Object.assign(brouillon, { slug, qr: !!lue, salle, nom: brouillon.pages[0].nom, ajouteLe: new Date().toISOString(), etat: 'file', message: null }));
+        brouillon = null;
+        afficherCopie();
+        message(`Copie en file (${n} page${n > 1 ? 's' : ''}). La suivante : photographiez sa première page.`);
         await afficher();
         envoyer();
+    }
+
+    function afficherCopie() {
+        urlsVignettes.forEach((u) => URL.revokeObjectURL(u));
+        urlsVignettes = [];
+        const pages = brouillon ? brouillon.pages : [];
+        const zone = $('cp-pages');
+        zone.innerHTML = '';
+        pages.forEach((p, i) => {
+            const v = document.createElement('div');
+            v.className = 'cp-vignette';
+            if (/\.pdf$/i.test(p.nom)) {
+                const b = document.createElement('span');
+                b.className = 'cp-pdf';
+                b.textContent = 'PDF';
+                v.appendChild(b);
+            } else {
+                const img = document.createElement('img');
+                const u = URL.createObjectURL(p.blob);
+                urlsVignettes.push(u);
+                img.src = u;
+                img.alt = 'page ' + (i + 1);
+                v.appendChild(img);
+            }
+            const numero = document.createElement('span');
+            numero.className = 'cp-numero';
+            numero.textContent = 'p' + (i + 1) + (p.qr ? ' · QR' : '');
+            numero.title = p.qr ? 'QRCode lu sur cette page' : 'Pas de QRCode lu sur cette page';
+            v.appendChild(numero);
+            const bouton = (classe, texte, titre, fn, inactif) => {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = classe;
+                b.textContent = texte;
+                b.title = titre;
+                b.disabled = !!inactif;
+                b.addEventListener('click', fn);
+                v.appendChild(b);
+            };
+            bouton('cp-avant', '←', 'Avancer cette page', () => deplacerPage(i, -1), i === 0);
+            bouton('cp-apres', '→', 'Reculer cette page', () => deplacerPage(i, 1), i === pages.length - 1);
+            bouton('cp-retirer', '×', 'Retirer cette page', () => retirerPage(i));
+            zone.appendChild(v);
+        });
+        $('cp-copie').hidden = !pages.length;
+        $('cp-envoyer').textContent = `📤 Envoyer cette copie (${pages.length} page${pages.length > 1 ? 's' : ''})`;
+        $('cp-photographier').textContent = pages.length ? '📷 Photographier la page suivante' : '📷 Photographier la première page';
     }
 
     /* ── Envoyer ─────────────────────────────────────────────────────────── */
@@ -202,17 +294,33 @@ const CopiesPapier = (() => {
         try { await envoyerDansSaSalle(e); } finally { revenir(); }
     }
 
+    // Une copie en file d'avant le 09/12/2026 (une photo seule) : sa seule page, de même identifiant que l'envoi.
+    const pagesDe = (e) => e.pages || [{ idPiece: e.id, nom: e.nom, blob: e.blob, sha256: e.sha256 }];
+
     async function envoyerDansSaSalle(e) {
-        const empreinte = e.sha256 || await sha256(e.blob);
-        if (!e.sha256) { e.sha256 = empreinte; await ecrireElement(e); }
-        const d = await appelJson('POST', 'copies/deposer', { slug: e.slug, piece: { idPiece: e.id, nom: e.nom, taille: e.blob.size, sha256: empreinte } });
-        const recus = new Set(d.piece.recus || []);
-        for (let n = 0; n < d.piece.morceaux && !d.piece.complet; n++) {
-            if (recus.has(n)) continue;
-            await envoyerMorceau(e.id, n, e.blob.slice(n * TAILLE_MORCEAU, (n + 1) * TAILLE_MORCEAU));
+        const pages = pagesDe(e);
+        if (pages.some((p) => !p.sha256)) {
+            for (const p of pages) if (!p.sha256) p.sha256 = await sha256(p.blob);
+            delete e.blob;
+            delete e.sha256;
+            await ecrireElement(Object.assign(e, { pages }));
         }
-        // Envoyée : la photo quitte le téléphone, la ligne reste pour suivre son état.
-        await ecrireElement({ id: e.id, slug: e.slug, nom: e.nom, qr: e.qr, salle: e.salle || null, ajouteLe: e.ajouteLe, etat: 'envoyee', message: null });
+        // Toutes les pages annoncées ensemble, dans l'ordre : un dépôt, que le bureau traite d'un seul tenant.
+        const d = await appelJson('POST', 'copies/deposer', { slug: e.slug, idDepot: e.id,
+            pieces: pages.map((p) => ({ idPiece: p.idPiece, nom: p.nom, taille: p.blob.size, sha256: p.sha256 })) });
+        const etats = new Map((d.pieces || [d.piece]).map((x) => [x.idPiece, x]));
+        for (const p of pages) {
+            const et = etats.get(p.idPiece);
+            if (!et || et.complet) continue;
+            const recus = new Set(et.recus || []);
+            for (let n = 0; n < et.morceaux; n++) {
+                if (recus.has(n)) continue;
+                await envoyerMorceau(p.idPiece, n, p.blob.slice(n * TAILLE_MORCEAU, (n + 1) * TAILLE_MORCEAU));
+            }
+        }
+        // Envoyée : les photos quittent le téléphone, la ligne reste pour suivre son état.
+        await ecrireElement({ id: e.id, slug: e.slug, nom: e.nom, pages: pages.map((p) => ({ idPiece: p.idPiece, nom: p.nom })), qr: e.qr,
+            salle: e.salle || null, ajouteLe: e.ajouteLe, etat: 'envoyee', message: null });
     }
 
     async function envoyer() {
@@ -261,7 +369,7 @@ const CopiesPapier = (() => {
     }
 
     async function afficher() {
-        const elements = (await lireFile()).sort((a, b) => (b.ajouteLe || '').localeCompare(a.ajouteLe || ''));
+        const elements = (await lireFile()).filter((x) => x.etat !== 'brouillon').sort((a, b) => (b.ajouteLe || '').localeCompare(a.ajouteLe || ''));
         // Les envois relevés depuis plus d'un jour quittent la liste.
         const hier = Date.now() - 86400000;
         for (const e of elements) {
@@ -277,7 +385,8 @@ const CopiesPapier = (() => {
                 : rel ? ['relevee', '✅ relevée au bureau'] : ['envoyee', '📤 envoyée'];
             const li = document.createElement('li');
             const gauche = document.createElement('span');
-            gauche.textContent = `${e.nom} — ${libelleParcours(e.slug)}${e.qr ? ' (QRCode)' : ''}${e.message ? ' : ' + e.message : ''}`;
+            const n = pagesDe(e).length;
+            gauche.textContent = `📄 ${n} page${n > 1 ? 's' : ''} — ${libelleParcours(e.slug)}${e.qr ? ' (QRCode)' : ''}${e.message ? ' : ' + e.message : ''}`;
             const droite = document.createElement('span');
             droite.className = 'cp-etat ' + classe;
             droite.textContent = texte;
@@ -358,9 +467,13 @@ const CopiesPapier = (() => {
         const champ = $('cp-fichiers');
         $('cp-photographier').addEventListener('click', () => { champ.setAttribute('capture', 'environment'); champ.click(); });
         $('cp-choisir').addEventListener('click', () => { champ.removeAttribute('capture'); champ.click(); });
-        champ.addEventListener('change', () => { const f = [...champ.files]; champ.value = ''; if (f.length) ajouterFichiers(f); });
+        champ.addEventListener('change', () => { const f = [...champ.files]; champ.value = ''; if (f.length) ajouterPages(f); });
+        $('cp-envoyer').addEventListener('click', envoyerCopie);
         window.addEventListener('online', () => { essais = 0; envoyer(); });
 
+        // La copie en cours, reprise telle qu'elle a été laissée (une page photographiée n'est jamais perdue).
+        brouillon = (await lireFile()).find((x) => x.etat === 'brouillon') || null;
+        afficherCopie();
         $('cp-prendre').hidden = false;
         await afficher();
         envoyer();

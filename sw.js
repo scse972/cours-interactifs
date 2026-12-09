@@ -39,7 +39,7 @@
 
 'use strict';
 
-const SW_VERSION = '2026-12-08';        // diagnostic seulement — rien n'en dépend
+const SW_VERSION = '2026-12-09';        // diagnostic seulement — rien n'en dépend
 
 // Le worker n'a pas accès à window.BASE : il déduit sa racine de sa propre adresse.
 // '/cours-interactifs/' sur GitHub Pages, '/' en local.
