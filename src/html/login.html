@@ -312,13 +312,16 @@
                     // nameEl.textContent = 'Parcours : ' + (labels[slug] || slug);
                 }
 
-                // Afficher le sélecteur pour permettre de changer de parcours
-                if (selector) selector.style.display = 'block';
+                // Le sélecteur ne s'affiche que s'il a des parcours à proposer : le lien donne déjà le
+                // parcours, et un serveur XEdu ne livre pas le catalogue avant la connexion (liste vide
+                // qui faisait croire qu'il fallait choisir, 09/12/2026).
+                const enLigne = (data && Array.isArray(data.parcours)) ? Parcours.parcoursEnLigne(data.parcours) : [];
+                if (selector) selector.style.display = enLigne.length ? 'block' : 'none';
 
-                if (data && Array.isArray(data.parcours)) {
+                if (enLigne.length) {
                     // Garder l'option vide
                     selectEl2.innerHTML = '<option value="">— Changer de parcours —</option>';
-                    Parcours.trierParcours(Parcours.parcoursEnLigne(data.parcours), p => labels[p.slug] || p.label || p.slug).forEach(p => {
+                    Parcours.trierParcours(enLigne, p => labels[p.slug] || p.label || p.slug).forEach(p => {
                         const opt = document.createElement('option');
                         opt.value = p.slug;
                         opt.textContent = labels[p.slug] || p.label || p.slug;
