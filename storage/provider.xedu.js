@@ -175,6 +175,15 @@ XeduProvider.prototype.eleveMoi = async function (slug, token) {
     return { found: !!r.found, name: r.name || null, class: r.class || null };
 };
 
+/**
+ * Les parcours en ligne d'un formateur (son nom GitHub), pour la page de connexion ouverte par son lien :
+ * [{slug, label}] ; un formateur inconnu lève une Error de code FORMATEUR_INCONNU.
+ */
+XeduProvider.prototype.parcoursDuFormateur = async function (nom) {
+    const r = await this._fetch('GET', 'eleve/parcours', { query: { formateur: nom }, formateur: true });
+    return Array.isArray(r.parcours) ? r.parcours : [];
+};
+
 /** Le formateur connecté : { connecte, idGithub, login, statut, admin }. */
 XeduProvider.prototype.authMoi = async function () {
     return this._fetch('GET', 'auth/moi', { formateur: true });
