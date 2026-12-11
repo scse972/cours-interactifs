@@ -743,7 +743,9 @@ function _poserSessionSurProviders(provider, accessToken, ownerId) {
  * de servir quoi que ce soit et, si elle est là, affiche un avis avec le lien vers la nouvelle adresse — la même
  * page, avec son parcours et son jeton. Pas de redirection automatique (décision de l'utilisateur) : l'élève
  * lit l'avis et clique. Une lecture refusée ou en échec vaut « pas en veille » : on ne ferme pas un site sur un
- * doute. « Pas en veille » est retenu dix minutes par onglet, pour ne pas ajouter une lecture distante à
+ * doute. Sur un serveur XEdu, la veille est celle de l'espace d'UN formateur (les autres formateurs du serveur ne
+ * sont pas touchés) : elle se demande par le parcours de la page (?parcours=, ou celui de la session) ou par le nom
+ * du formateur (?formateur=, son lien court) ; une page qui ne nomme ni l'un ni l'autre n'est pas concernée. « Pas en veille » est retenu dix minutes par onglet, pour ne pas ajouter une lecture distante à
  * chaque page (docs/echanges-base-cours.md de XPro).
  */
 const CLE_VEILLE_BASE = 'base_veille';
@@ -751,12 +753,25 @@ const DUREE_PAS_EN_VEILLE_MS = 10 * 60 * 1000;
 
 async function lireVeilleBase(provider, providerName) {
     const memo = 'veille_base_verifiee_' + providerName;
+    // Un formateur connecté dans l'onglet n'est jamais arrêté : c'est lui qui pose et retire la veille.
+    try { if (sessionStorage.getItem('teacher_authenticated') === 'true') return null; } catch (_) { /* stockage refusé */ }
     try {
         const vu = Number(sessionStorage.getItem(memo) || 0);
         if (vu && Date.now() - vu < DUREE_PAS_EN_VEILLE_MS) return null;
     } catch (_) { /* sessionStorage refusé : on lit à chaque fois */ }
     let valeur = null;
-    try { valeur = await provider.get(CLE_VEILLE_BASE); } catch (_) { return null; }
+    try {
+        if (typeof provider.veille === 'function') {
+            const params = new URLSearchParams(window.location.search);
+            let parcours = params.get('parcours');
+            try { if (!parcours) parcours = sessionStorage.getItem('parcours:current:slug'); } catch (_) { /* idem */ }
+            const formateur = parcours ? null : params.get('formateur');
+            if (!parcours && !formateur) return null;
+            valeur = await provider.veille({ parcours, formateur });
+        } else {
+            valeur = await provider.get(CLE_VEILLE_BASE);
+        }
+    } catch (_) { return null; }
     if (typeof valeur === 'string') { try { valeur = JSON.parse(valeur); } catch (_) { valeur = null; } }
     if (valeur && typeof valeur.adresse === 'string' && /^https?:\/\//i.test(valeur.adresse)) return valeur;
     try { sessionStorage.setItem(memo, String(Date.now())); } catch (_) { /* rien */ }

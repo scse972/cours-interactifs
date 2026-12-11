@@ -184,6 +184,17 @@ XeduProvider.prototype.parcoursDuFormateur = async function (nom) {
     return Array.isArray(r.parcours) ? r.parcours : [];
 };
 
+/**
+ * La veille de l'espace d'un formateur (11/12/2026) : { adresse, depuis, message? } ou null. Par le parcours ou le nom
+ * du formateur, sans identité — la page de connexion la lit avant que l'apprenant en ait une (route veille du serveur).
+ */
+XeduProvider.prototype.veille = async function ({ parcours = null, formateur = null } = {}) {
+    const query = parcours ? { parcours } : (formateur ? { formateur } : null);
+    if (!query) return null;
+    const r = await this._fetch('GET', 'veille', { query, formateur: true });
+    return r && r.veille ? r.veille : null;
+};
+
 /** Le formateur connecté : { connecte, idGithub, login, statut, admin }. */
 XeduProvider.prototype.authMoi = async function () {
     return this._fetch('GET', 'auth/moi', { formateur: true });
