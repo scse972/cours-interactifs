@@ -38,8 +38,11 @@ async function fetchValueFromSQLite(sqliteRoute, key) {
     return data.value;
 }
 
+// on_conflict=key : sans lui, Supabase (PostgREST) résout le conflit sur la clé primaire, id, absente
+// de la charge ; une clé déjà présente était refusée (409, 23505) au lieu d'être remplacée, et toute
+// synchronisation après la première échouait (11/12/2026).
 async function importToSupabase(supabaseTable, key, value) {
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/${supabaseTable}`, {
+    const response = await fetch(`${SUPABASE_URL}/rest/v1/${supabaseTable}?on_conflict=key`, {
         method: 'POST',
         headers: {
             'apikey':        SUPABASE_KEY,
