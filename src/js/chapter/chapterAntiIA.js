@@ -16,12 +16,16 @@
 //   auto-temporaire   auto et semi           comme tous-temporaire
 //
 // La fenêtre du niveau temporaire ne décale rien : la page garde sa mise en page, la
-// fenêtre recouvre ce qui suit le temps de la lecture. Elle ne s'ouvre qu'après un
+// fenêtre, calée sur le bas du voile, recouvre ce qui précède (placerFenetre). Elle ne s'ouvre qu'après un
 // court délai de survol (DELAI_SURVOL_MS) : un balayage de la souris — enregistrement
 // vidéo de l'écran, agent qui déplace le pointeur — ne révèle rien ; l'apprenant qui
 // lit ne le remarque pas. Clic, focus et toucher sont des gestes : immédiats. Sur
 // écran tactile, un toucher l'ouvre et un toucher ailleurs la ferme ; au clavier,
 // elle suit le focus du voile.
+//
+// LA PLACE EST RÉSERVÉE : le voile a la hauteur de l'énoncé qu'il cache, images comprises (reserver, demande de
+// l'utilisateur, 22/12/2026). La page ne bouge donc pas à la lecture, et une grande image se lit à sa place. Seule cette
+// hauteur se devine : l'énoncé est mesuré invisible, le temps d'un calcul, et repart avant tout affichage.
 //
 // Les blocs de cours ne sont jamais masqués.
 //
@@ -92,7 +96,10 @@ const ChapterAntiIA = (() => {
      */
     const DELAI_SUSPICION_MS = 1500;
 
-    const contenus = new WeakMap();   // section → { texte, indication } — PRIVÉ
+    /** Temporaire : part de l'écran que la place réservée ne dépasse pas (la fenêtre, elle, n'en sort jamais). */
+    const PART_ECRAN_MAX = 0.85;
+
+    const contenus = new WeakMap();   // section → { enonce, indication, largeur, plafonnee } — PRIVÉ
     let revelee = null;               // persistant : la section dont l'énoncé est affiché en place
     let fenetre = null;               // temporaire : { section, element } de la fenêtre ouverte
     let niveauCourant = null;
@@ -102,6 +109,7 @@ const ChapterAntiIA = (() => {
     let pressePapiersEnAttente = false; // écriture refusée : à rejouer au prochain geste
     let captureSuspectee = false;     // focus perdu pendant un affichage : écraser au retour
     let compteurFenetres = 0;
+    let observateur = null;           // largeur des énoncés masqués (suivreHauteur)
 
     // ------------------------------------------------------------------------
     // DÉCISION
@@ -225,10 +233,10 @@ const ChapterAntiIA = (() => {
         if (!texte || contenus.has(section)) return;
 
         const indication = section.querySelector('.hint-content');
-        contenus.set(section, {
-            texte: texte.innerHTML,
-            indication: indication ? indication.innerHTML : null
-        });
+        const enonce = document.createElement('div');
+        enonce.append(...texte.childNodes);
+        contenus.set(section, { enonce, indication: indication ? indication.innerHTML : null });
+        if (!estAutomate()) suivreHauteur(section, texte, enonce);
         if (indication) {
             indication.innerHTML = '';
             // Ouverte vide, la boîte dit où lire l'indication (cf. style.css).
@@ -238,6 +246,57 @@ const ChapterAntiIA = (() => {
         retirerNumero(section);
         if (enFenetre() && !estAutomate()) brancherSurvol(section, texte);
         voiler(section);
+    }
+
+    /**
+     * L'énoncé sorti de la page sert à mesurer sa place (reserver), puis à l'afficher (copier). Une image n'a de
+     * hauteur qu'une fois chargée (ImagesQuestions lui donne sa source, même hors de la page), et un texte change de
+     * hauteur avec la largeur : on remesure à chaque image et à chaque changement de largeur, dont l'arrivée à
+     * l'écran d'une question jusque-là cachée (pagination).
+     */
+    function suivreHauteur(section, texte, enonce) {
+        enonce.querySelectorAll('img').forEach(image => {
+            image.loading = 'eager';
+            image.addEventListener('load', () => reserver(section));
+        });
+        // Une image introuvable n'a pas de « load » : son cadre vide se mesure à la fin de la recherche.
+        window.ImagesQuestions?.resoudre(enonce).then(() => reserver(section), () => {});
+        if (typeof ResizeObserver !== 'function') return;
+        observateur = observateur || new ResizeObserver(mesures => requestAnimationFrame(() => mesures.forEach(({ target }) => {
+            const vue = target.closest('.question-section');
+            if (contenus.get(vue)?.largeur !== target.clientWidth) reserver(vue);
+        })));
+        observateur.observe(texte);
+    }
+
+    /**
+     * Donne au voile la hauteur de l'énoncé qu'il cache. Mesuré dans la page, invisible, tel qu'il s'affichera (dans la
+     * fenêtre, ou en place), et retiré aussitôt : rien n'est peint, et aucun autre script ne tourne entre-temps.
+     */
+    function reserver(section) {
+        const contenu = contenus.get(section);
+        const texte = section?.querySelector('.question-text');
+        const voile = texte?.querySelector('.anti-ia-voile');
+        if (!contenu || !voile || !texte.clientWidth || estAutomate()) return;   // affiché en place, ou caché : plus tard
+
+        const { enonce } = contenu;
+        enonce.className = 'anti-ia-gabarit' + (enFenetre() ? ' anti-ia-fenetre' : '');
+        // En place, il aura la largeur du voile ; en fenêtre, celle de tout le cadre.
+        enonce.style.width = enFenetre() ? '' : voile.offsetWidth + 'px';
+        texte.appendChild(enonce);
+        let hauteur = enonce.getBoundingClientRect().height;
+        enonce.remove();
+        contenu.largeur = texte.clientWidth;
+
+        if (enFenetre()) {
+            // La fenêtre ne dépasse jamais l'écran : inutile de réserver plus. Et elle couvre aussi les marges du voile.
+            const plafond = Math.round(window.innerHeight * PART_ECRAN_MAX);
+            contenu.plafonnee = hauteur > plafond;
+            const style = getComputedStyle(texte);
+            hauteur = Math.min(hauteur, plafond) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        }
+        voile.style.minHeight = Math.max(0, hauteur) + 'px';
+        if (fenetre?.section === section) placerFenetre(texte, fenetre.element);
     }
 
     /**
@@ -289,6 +348,7 @@ const ChapterAntiIA = (() => {
             }
         });
         if (enFen) voile.addEventListener('focus', ouvrir);
+        reserver(section);
     }
 
     /**
@@ -318,6 +378,11 @@ const ChapterAntiIA = (() => {
         });
     }
 
+    /** Une copie de l'énoncé, à afficher : ses images, déjà chargées, y ont leur taille tout de suite. */
+    function copier(contenu) {
+        return [...contenu.enonce.cloneNode(true).childNodes];
+    }
+
     function annulerSurvolDiffere() {
         if (minuterieSurvol) {
             clearTimeout(minuterieSurvol);
@@ -336,7 +401,9 @@ const ChapterAntiIA = (() => {
 
         const texte = section.querySelector('.question-text');
         const indication = section.querySelector('.hint-content');
-        texte.innerHTML = contenu.texte;
+        // Un énoncé plus court que le voile garde sa place : la page ne bouge pas.
+        texte.style.minHeight = texte.offsetHeight + 'px';
+        texte.replaceChildren(...copier(contenu));
         texte.classList.remove('anti-ia-masque');
         poserFiligrane(texte);
         if (indication && contenu.indication !== null) indication.innerHTML = contenu.indication;
@@ -367,8 +434,12 @@ const ChapterAntiIA = (() => {
         if (!section || !contenus.has(section)) return;
         const indication = section.querySelector('.hint-content');
         if (indication) indication.innerHTML = '';
-        retirerFiligrane(section.querySelector('.question-text'));
+        const texte = section.querySelector('.question-text');
+        retirerFiligrane(texte);
+        // Hauteur tenue pendant l'échange : une page qui rétrécit, même un instant, fait sauter le défilement.
+        texte.style.minHeight = texte.offsetHeight + 'px';
         voiler(section);
+        texte.style.minHeight = '';
         if (revelee === section) revelee = null;
         derniereFermeture = Date.now();
     }
@@ -440,35 +511,75 @@ const ChapterAntiIA = (() => {
         element.className = 'anti-ia-fenetre';
         element.id = 'anti-ia-fenetre-' + (++compteurFenetres);
         element.setAttribute('role', 'tooltip');
-        element.innerHTML = contenu.texte +
-            (indicationOuverte ? `<div class="anti-ia-fenetre-indication">💡 ${contenu.indication}</div>` : '');
+        element.innerHTML = indicationOuverte ? `<div class="anti-ia-fenetre-indication">💡 ${contenu.indication}</div>` : '';
+        element.prepend(...copier(contenu));
         poserFiligrane(element);
         texte.appendChild(element);
         // La carte de la question (.question-box) coupe ce qui déborde, pour ses coins
-        // arrondis : la fin d'un long énoncé tombait sous son bord, hors d'atteinte même en
-        // faisant défiler la fenêtre (MARY-DELIN Teddy, Blind P100, 05/11/2026). Le temps de
-        // la lecture, la carte laisse déborder (chapitre.css), et la fenêtre ne descend pas
-        // plus bas que l'écran : sa barre de défilement mène toujours à la dernière ligne.
-        // Question au bas de l'écran : peu de place dessous, elle s'ouvre vers le haut.
+        // arrondis : le temps de la lecture, elle laisse déborder (chapitre.css).
         section.classList.add('anti-ia-fenetre-ouverte');
-        const cadre = texte.getBoundingClientRect();
-        const placeDessous = window.innerHeight - cadre.top - 12;
-        // Vers le haut, le bas de la fenêtre se cale sur le bas du voile, ou sur le bas de
-        // l'écran quand le voile le dépasse.
-        const basVisible = Math.min(cadre.bottom, window.innerHeight - 12);
-        const placeDessus = basVisible - 12;
-        const versLeHaut = placeDessous < 240 && placeDessus > placeDessous;
-        if (versLeHaut) {
-            element.style.top = 'auto';
-            element.style.bottom = Math.round(cadre.bottom - basVisible) + 'px';
-        }
-        element.style.maxHeight = Math.round(Math.min(window.innerHeight * 0.6,
-            Math.max(160, versLeHaut ? placeDessus : placeDessous))) + 'px';
+        placerFenetre(texte, element);
+        // Une image pas encore chargée n'a pas de hauteur : on replace à son arrivée. Sans regarder `complete`, vrai aussi
+        // pour une image qui n'a pas encore reçu sa source (ImagesQuestions).
+        element.querySelectorAll('img').forEach(image => {
+            image.addEventListener('load', () => placerFenetre(texte, element), { once: true });
+        });
         // Lecture d'écran : le voile, qui a le focus, désigne la fenêtre qu'il a ouverte.
         texte.querySelector('.anti-ia-voile')?.setAttribute('aria-describedby', element.id);
 
         fenetre = { section, element };
         neutraliserPressePapiers();
+    }
+
+    /**
+     * Le voile ayant la hauteur de l'énoncé (reserver), la fenêtre le recouvre exactement. Quand il sort de
+     * l'écran, son bas se cale sur le bas visible du voile et elle grandit vers le HAUT, jusqu'au
+     * haut de l'écran : les réponses, dessous, restent visibles pendant la lecture (demande de
+     * l'utilisateur, 22/12/2026). Une grande image est réduite pour y tenir entière, sans perdre
+     * plus de 40 % de sa hauteur. Si cela ne suffit pas (question en haut de l'écran), la
+     * fenêtre part du haut de l'écran et descend sous le voile, jusqu'au bas de l'écran au plus ;
+     * au-delà, sa barre de défilement mène toujours à la dernière ligne.
+     */
+    function placerFenetre(texte, element) {
+        const MARGE = 12;
+        const images = [...element.querySelectorAll('img')];
+        images.forEach(image => { image.style.maxHeight = ''; });
+        element.style.top = 'auto';
+        element.style.maxHeight = 'none';
+        element.style.minHeight = '0';
+
+        const cadre = texte.getBoundingClientRect();
+        // Le temps restant ⏱️, collé en haut de l'écran, n'est pas recouvert.
+        const chrono = document.getElementById('chrono-chapitre')?.getBoundingClientRect();
+        const haut = chrono && chrono.top >= 0 && chrono.top < 80 ? chrono.bottom + 14 : MARGE;   // 14 : il grossit en fin de temps
+        const basEcran = window.innerHeight - MARGE;
+        const basVoile = Math.min(cadre.bottom, basEcran);
+
+        const hauteur = () => element.offsetHeight;
+        const hauteursImages = images.map(image => image.offsetHeight);
+        /** Réduit les images d'un même facteur pour tenir dans `place` ; false si c'est trop. */
+        const ajuster = (place, facteurMin) => {
+            const total = hauteursImages.reduce((somme, h) => somme + h, 0);
+            const exces = hauteur() - place;
+            if (exces <= 0) return true;
+            const facteur = total ? (total - exces) / total : 0;
+            if (facteur < facteurMin) return false;
+            images.forEach((image, i) => { image.style.maxHeight = Math.floor(hauteursImages[i] * facteur) + 'px'; });
+            return true;
+        };
+
+        let bas = basVoile;
+        const place = basVoile - haut;
+        // Énoncé plus haut que l'écran, donc place réservée plafonnée : les images se réduisent à cette place.
+        const plafonnee = contenus.get(texte.closest('.question-section'))?.plafonnee === true;
+        if (!(plafonnee && ajuster(Math.min(place, texte.clientHeight), 0.5)) && !ajuster(place, 0.6)) {
+            ajuster(basEcran - haut, 0.3);
+            bas = Math.max(basVoile, Math.min(basEcran, haut + hauteur()));
+        }
+        element.style.bottom = Math.round(cadre.bottom - bas) + 'px';
+        element.style.maxHeight = Math.max(120, Math.round(bas - haut)) + 'px';
+        // Couvre tout le voile, sans sortir de l'écran.
+        element.style.minHeight = Math.min(texte.clientHeight, Math.max(120, Math.round(bas - haut))) + 'px';
     }
 
     function fermerFenetre() {

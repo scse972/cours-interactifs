@@ -206,9 +206,30 @@ les vues (bilan, corrigé, correction, suivi) ne montrent que celles-là. Change
 apprenants qui n'ont pas encore commencé ; réinitialiser un chapitre refait le tirage.</p>
 
 <h4>📄 Question par question</h4>
-<p>Examen, Blind et Millionnaire. Un écran par élément, cours compris, navigation libre. On s'ouvre
+<p>Examen, Blind et Millionnaire. Un écran par élément, cours compris, navigation libre (sauf avec une durée ⏱️ : pas de retour en arrière). On s'ouvre
 sur la première étape non faite ; la pagination disparaît une fois la copie rendue. En
 Millionnaire, « Recommencer » repart de la première question, dans le nouvel ordre.</p>
+
+<h4>⏱️ Durée par question</h4>
+<p>Examen et Millionnaire. En secondes par question, arrondies aux 5 secondes supérieures ; vide ou 0 : pas de
+chronomètre. Le survol du réglage dit la durée totale. Le temps restant
+s'affiche en haut de la page, en orange, puis en rouge à 15 secondes de la fin et plus grand à 10 secondes. L'option 📄 décide du reste :</p>
+<table class="aide-table">
+  <tr><th></th><th>Tout affiché</th><th>📄 Question par question</th></tr>
+  <tr><td>Temps</td><td>un seul chronomètre : durée × nombre de questions reçues (30 s pour 20 questions : 10 min)</td><td>la durée, pour chaque question</td></tr>
+  <tr><td>Questions ouvertes</td><td>comprises</td><td>jamais chronométrées</td></tr>
+  <tr><td>Retour en arrière</td><td>libre</td><td>impossible</td></tr>
+  <tr><td>Fin du temps</td><td>la copie est rendue automatiquement, avec ce qui est saisi</td><td>Examen : la réponse saisie est gardée et la question suivante s'affiche ; après la dernière, la copie est rendue. Millionnaire : comme une mauvaise réponse, recommencer ou rendre</td></tr>
+</table>
+<p>La carte du chapitre annonce la durée à l'apprenant avant qu'il n'ouvre. Il est prévenu de nouveau à l'ouverture ; les questions n'apparaissent, et le temps ne part, qu'à la
+fermeture de cette fenêtre. Le temps <strong>court même page fermée</strong> : en global, rouvrir le
+chapitre après la fin rend la copie aussitôt. Tant que l'apprenant ne revient pas, elle reste « en
+cours ». En Millionnaire, « Recommencer » remet le chronomètre à neuf, et recharger la page compte une
+nouvelle tentative, même sans réponse. La durée est figée pour chaque apprenant à son premier
+démarrage. Dans XPro, la fenêtre « Échéances du parcours » donne une durée différente à un apprenant. Une copie renvoyée pour reprise n'est plus chronométrée ; un chapitre rouvert repart
+avec un temps neuf.</p>
+<p>Avec 🤖 Anti-IA, prévoyez plus large : révéler un énoncé prend du temps. L'heure est celle de
+l'appareil de l'apprenant.</p>
 
 <h4>🤖 Anti-IA</h4>
 <p>Examen, Blind et Millionnaire. Les énoncés sont masqués et ne se lisent qu'à la demande de
@@ -223,7 +244,8 @@ carte pour afficher les énoncés normalement.</p>
   <tr><td>Auto-corrigés persistants</td><td>questions auto et semi</td><td>comme « Intitulés persistants »</td></tr>
   <tr><td>Auto-corrigés temporaires</td><td>questions auto et semi</td><td>comme « Intitulés temporaires »</td></tr>
 </table>
-<p>En temporaire, la page ne bouge pas : la fenêtre recouvre ce qui suit le temps de la lecture, et
+<p>Un énoncé masqué garde sa place, images comprises : la page ne bouge pas à la lecture. En temporaire, la fenêtre s'affiche
+à cet endroit, une image plus haute que l'écran étant réduite pour y tenir, et
 ne s'ouvre qu'après un court arrêt du pointeur — un balayage de la souris ne révèle rien. Sur
 tablette, un toucher l'ouvre et un toucher ailleurs la ferme.</p>
 <p>Un énoncé masqué est <strong>retiré de la page</strong>, pas seulement flouté : un agent ne

@@ -509,7 +509,8 @@ class StudentWorkEditor {
     }
 
     // 🔥 MODE MILLIONNAIRE : modale de choix après une erreur
-    showMillionnaireChoiceModal(elementId) {
+    // `tempsEcoule` : le temps de la question est fini (chapter/chapterChrono.js), même choix.
+    showMillionnaireChoiceModal(elementId, tempsEcoule = false) {
         // Supprimer toute ancienne modale
         const oldModal = document.getElementById('millionnaire-choice-modal');
         if (oldModal) oldModal.remove();
@@ -538,7 +539,7 @@ class StudentWorkEditor {
                 </div>
                 <div class="modal-body">
                     <p style="margin-bottom:1.5rem;font-size:1.1rem;">
-                        ❌ Mauvaise réponse détectée !
+                        ${tempsEcoule ? '⏱️ Temps écoulé pour cette question !' : '❌ Mauvaise réponse détectée !'}
                     </p>
                     <p style="margin-bottom:1rem;color:#666;">
                         Recommencer remet à zéro toutes les questions auto-corrigées.<br>
@@ -558,6 +559,7 @@ class StudentWorkEditor {
             </div>
         `;
         document.body.appendChild(overlay);
+        window.ChapterChrono?.questionPerdue();
 
         document.getElementById('millionnaire-restart-btn').addEventListener('click', async () => {
             overlay.remove();
@@ -566,6 +568,7 @@ class StudentWorkEditor {
             // pagination le relit : sinon « Suivant » suivrait l'ancien ordre.
             window.ChapterOrdre?.appliquer();
             window.ChapterPagination?.init();
+            window.ChapterChrono?.recommencer();
         });
 
         document.getElementById('millionnaire-submit-btn').addEventListener('click', async () => {
@@ -575,7 +578,7 @@ class StudentWorkEditor {
             // ratée restait modifiable, et l'apprenant la corrigeait sans rien payer.
             const statut = window.ChapterSession?.progress?.chapters?.[window.ChapterSession?.chapterId]?.submissionStatus;
             if (statut !== 'submitted' && statut !== 'late_submitted' && statut !== 'validated') {
-                this.showMillionnaireChoiceModal(elementId);
+                this.showMillionnaireChoiceModal(elementId, tempsEcoule);
             }
         });
     }
@@ -677,6 +680,9 @@ class StudentWorkEditor {
         const hint = document.getElementById(hintId);
         if (hint) {
             const ouvrir = hint.style.display === 'none';
+            // La publication la range sous l'énoncé : après une grande image, elle s'ouvrait hors
+            // de l'écran. Elle passe au-dessus de tout, sous le bandeau du bouton qui l'ouvre.
+            if (ouvrir) hint.closest('.question-section')?.querySelector('.question-header')?.after(hint);
             hint.style.display = ouvrir ? 'block' : 'none';
             // Question masquée par l'Anti-IA : son indication est hors de la page, elle se
             // montre avec l'énoncé (cf. ChapterAntiIA.afficherIndication).

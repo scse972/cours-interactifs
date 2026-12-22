@@ -101,7 +101,7 @@ class TeacherChapters {
                     // Décoché par défaut, car ça change toute l'expérience de l'apprenant.
                     cle: 'questionParQuestion',
                     libelle: '📄 Question par question',
-                    aide: 'Une seule question affichée à la fois, avec navigation libre dans les deux sens. Les blocs de cours comptent comme des étapes.',
+                    aide: 'Une seule question affichée à la fois, avec navigation libre dans les deux sens (sans retour en arrière si une durée ⏱️ est fixée). Les blocs de cours comptent comme des étapes.',
                     proposable: ['exam', 'blind', 'millionnaire', 'entrainement'].includes(chapterMode),
                     actif: config.questionParQuestion === true
                 },
@@ -139,6 +139,17 @@ class TeacherChapters {
                     aide: `Coché : quitter la page (autre onglet, autre fenêtre, autre application) est interdit et enregistré. L'apprenant est prévenu, à l'ouverture et à chaque retour, que c'est interdit et sanctionné, sans montant. À la correction, ${Bareme.PENALITE_SORTIE_PAGE} pt par sortie sont proposés par défaut dans le bonus/pénalité, avec l'heure et la durée de chaque sortie ; vous les modifiez à votre guise. Figé pour chaque apprenant à son premier démarrage.`,
                     proposable: ['exam', 'blind', 'millionnaire'].includes(chapterMode),
                     actif: config.sortiePage === true
+                },
+                // ⏱️ Examen et Millionnaire : secondes par question (chapter/chapterChrono.js). Tout affiché :
+                // un chronomètre global, durée × questions. La durée totale est dite au survol.
+                {
+                    cle: 'dureeQuestion',
+                    libelle: '⏱️ Durée par question',
+                    aide: (total => total ? total + '.\n\n' : '')(window.ChapterChrono?.libelleTotal({ ...chapter, ...config }) || '')
+                        + "En secondes, arrondies aux 5 secondes supérieures. Vide : pas de chronomètre. Tout affiché : un seul chronomètre, la durée multipliée par le nombre de questions ; à la fin, la copie est rendue automatiquement. Question par question : chacune a cette durée, sans retour en arrière ; les questions ouvertes ne sont pas chronométrées. Le temps court même page fermée. Figé pour chaque apprenant à son premier démarrage.",
+                    proposable: ['exam', 'millionnaire'].includes(chapterMode),
+                    nombre: { min: 0, max: 3600, step: 5, suffixe: 's', auPasSuperieur: true },
+                    valeur: Math.ceil(Number(config.dureeQuestion)) || ''
                 },
                 // 🎯 Examen, Blind et Millionnaire : x questions tirées au hasard parmi les y du
                 // chapitre, au premier démarrage de chaque apprenant, figées ensuite (cf.
@@ -245,7 +256,7 @@ class TeacherChapters {
                                            value="${option.valeur}" aria-label="${this.escapeHtml(option.libelle)}"
                                            ${'' /* onchange et non oninput : render() redessine toute la grille et
                                                    volerait le focus à chaque chiffre tapé. */}
-                                           onchange="dashboard.modules.chapters.basculerOption('${chapter.id}', '${option.cle}', this.value === '' ? null : Math.min(${option.nombre.max}, Math.max(${option.nombre.min}, Number(this.value))))">
+                                           onchange="dashboard.modules.chapters.basculerOption('${chapter.id}', '${option.cle}', this.value === '' ? null : Math.min(${option.nombre.max}, Math.max(${option.nombre.min}, ${option.nombre.auPasSuperieur ? `Math.ceil(this.value / ${option.nombre.step}) * ${option.nombre.step}` : 'Number(this.value)'})))">
                                     <span>${option.nombre.suffixe}</span>
                                 </span>` : option.choix ? `
                                 <select class="carte-option-select"
