@@ -349,15 +349,16 @@ function avertirMillionnaire(tentativeReinitialisee) {
  *     (décision confirmée le 20/11/2026) ; sans réponse = 0 ;
  *   - 🥽 Blind : seule la réponse rendue compte ; fausse ou sans réponse = 0 ; chaque nouvelle
  *     tentative de rendu peut coûter (Bareme.reglesTentatives) ;
- *   - 💰 Millionnaire : avertirMillionnaire, qui ouvre déjà sa fenêtre à chaque ouverture, porte la
- *     même ligne de barème (LIGNE_BAREME_MILLIONNAIRE) — deux fenêtres ne se suivent pas ici.
+ *   - 💰 Millionnaire : une réponse fausse n'est jamais enregistrée, elle vaut 0, pas de points retirés
+ *     (décision du 24/12/2026). avertirMillionnaire, qui ouvre déjà sa fenêtre à chaque ouverture,
+ *     porte sa ligne de barème (LIGNE_BAREME_MILLIONNAIRE) — deux fenêtres ne se suivent pas ici.
  * Rien pour Atelier, Consigne (le formateur corrige) ni Entraînement (rien n'est noté), ni pour un
  * chapitre sans question à correction automatique. « Sans réponse : 0 » vaut aussi pour une
  * réponse écrite puis effacée (20/11/2026). Rien en vue formateur (sortie plus haut) ni sur un
  * chapitre rendu, validé ou verrouillé. Passe avant l'annonce de la sortie de page, qui attend
  * qu'aucune fenêtre ne soit ouverte.
  */
-const LIGNE_BAREME_MILLIONNAIRE = 'Barème : réponse juste = tous les points ; réponse fausse = les points de la question sont retirés ; sans réponse = 0.';
+const LIGNE_BAREME_MILLIONNAIRE = 'Barème : réponse juste = tous les points ; réponse fausse ou sans réponse = 0. Après une réponse fausse, vous recommencez ou vous rendez la copie.';
 
 function reglesDeNotation(contexte, chapitre) {
     if (contexte.isExamMode) {

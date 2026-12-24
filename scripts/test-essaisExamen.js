@@ -157,7 +157,7 @@ const questions = () => ({
 
     // ── Les règles de notation annoncées à l'ouverture, mode par mode (20/11/2026) ──
     {
-        const source = fs.readFileSync(path.join(__dirname, '../src/js/chapitre.js'), 'utf8');
+        const source = fs.readFileSync(path.join(__dirname, '../src/js/chapitre.js'), 'utf8').replace(/\r\n/g, '\n');
         const debut = source.indexOf('const LIGNE_BAREME_MILLIONNAIRE');
         const finAvertir = source.indexOf('\n}\n', source.indexOf('function avertirNotation()')) + 2;
         const code = source.slice(debut, finAvertir);
@@ -213,6 +213,9 @@ const questions = () => ({
         ok(!r.bandeau && !r.fenetre, 'chapitre sans question à correction automatique : rien (le formateur note)');
         ok(/LIGNE_BAREME_MILLIONNAIRE\}`;/.test(source) && /\\n\\n\$\{LIGNE_BAREME_MILLIONNAIRE\}`\);/.test(source),
             'Millionnaire : la ligne de barème dans son bandeau et dans sa fenêtre');
+        const ligne = /const LIGNE_BAREME_MILLIONNAIRE = '([^']*)'/.exec(source)?.[1] || '';
+        ok(/fausse ou sans réponse = 0/.test(ligne) && !/retir/.test(ligne),
+            'Millionnaire : une réponse fausse y vaut 0, aucun point retiré annoncé (24/12/2026)');
     }
 
     // ── Une réponse vide vaut 0, même remplie puis effacée (décision du 20/11/2026) ──
