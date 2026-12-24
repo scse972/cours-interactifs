@@ -165,11 +165,18 @@ SupabaseProvider.prototype.remove = async function (key) {
 /**
  * Retourne toutes les clés présentes dans Supabase (celles du formateur connecté
  * seulement, si une session est posée).
+ * Par pages : Supabase plafonne une réponse (1000 lignes par défaut). On avance de ce qui est
+ * reçu jusqu'à la page vide, le plafond d'un projet pouvant être plus bas que la page demandée.
  * Lève une exception si le réseau est indisponible.
  */
 SupabaseProvider.prototype.keys = async function () {
-    const data = await this._fetch('GET', '/rest/v1/' + this._table + '?select=key' + this._ownerFilter());
-    return (data && Array.isArray(data)) ? data.map(row => row.key) : [];
+    const cles = [];
+    for (;;) {
+        const data = await this._fetch('GET', '/rest/v1/' + this._table + '?select=key' + this._ownerFilter()
+            + '&order=key.asc&limit=1000&offset=' + cles.length);
+        if (!Array.isArray(data) || !data.length) return cles;
+        for (const row of data) cles.push(row.key);
+    }
 };
 
 /**
