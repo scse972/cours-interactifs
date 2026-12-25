@@ -103,31 +103,48 @@ const CopiesPapier = (() => {
         });
     }
 
-    // Le QRCode d'une copie (XSQ1|slug|…), cherché sur l'image réduite puis, s'il échappe, sur la pleine taille.
-    async function lireQR(img) {
+    function dessiner(source, largeur, hauteur, cote) {
+        const k = Math.min(1, cote / Math.max(largeur, hauteur));
+        const c = document.createElement('canvas');
+        c.width = Math.round(largeur * k);
+        c.height = Math.round(hauteur * k);
+        c.getContext('2d', { willReadFrequently: true }).drawImage(source, 0, 0, c.width, c.height);
+        return c;
+    }
+
+    // Le QRCode d'une copie (XSQ1|slug|…), cherché sur la page RÉDUITE, jamais sur la photo d'origine (25/12/2026) : à 12
+    // ou 50 millions de points, jsQR figeait le téléphone plus de 30 s par page. Le lecteur du téléphone d'abord, s'il en a
+    // un (Android) ; sinon jsQR, à 1200 px puis à la taille envoyée. Un QRCode manqué ici n'est pas perdu : il ne sert
+    // qu'à ranger la copie dans son parcours, le bureau relit ceux de chaque page.
+    let lecteurNatif;
+    async function lireQR(page) {
+        const charge = (texte) => (texte && window.QRCharge ? QRCharge.lire(texte) : null);
+        if (lecteurNatif === undefined) {
+            try {
+                lecteurNatif = window.BarcodeDetector && (await BarcodeDetector.getSupportedFormats()).includes('qr_code')
+                    ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+            } catch (_) { lecteurNatif = null; }
+        }
+        if (lecteurNatif) {
+            try {
+                for (const code of await lecteurNatif.detect(page)) { const c = charge(code.rawValue); if (c) return c; }
+                return null;
+            } catch (_) { lecteurNatif = null; /* annoncé mais inutilisable : jsQR */ }
+        }
         if (!(await chargerScript((window.BASE || '') + '/src/js/vendor/jsqr.js'))) return null;
-        for (const cote of [1200, Math.max(img.naturalWidth, img.naturalHeight)]) {
-            const k = Math.min(1, cote / Math.max(img.naturalWidth, img.naturalHeight));
-            const c = document.createElement('canvas');
-            c.width = Math.round(img.naturalWidth * k);
-            c.height = Math.round(img.naturalHeight * k);
-            const ctx = c.getContext('2d', { willReadFrequently: true });
-            ctx.drawImage(img, 0, 0, c.width, c.height);
-            const lu = jsQR(ctx.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
-            const charge = lu && lu.data && window.QRCharge ? QRCharge.lire(lu.data) : null;
-            if (charge) return charge;
+        for (const cote of [1200, COTE_MAX]) {
+            if (cote > 1200 && Math.max(page.width, page.height) <= 1200) break;
+            await laisserPeindre();
+            const c = dessiner(page, page.width, page.height, cote);
+            const lu = jsQR(c.getContext('2d').getImageData(0, 0, c.width, c.height).data, c.width, c.height, { inversionAttempts: 'dontInvert' });
+            const trouve = charge(lu && lu.data);
+            if (trouve) return trouve;
         }
         return null;
     }
 
-    function reduire(img) {
-        const k = Math.min(1, COTE_MAX / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * k);
-        c.height = Math.round(img.naturalHeight * k);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/jpeg', 0.85));
-    }
+    const enJpeg = (canvas) => new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('image illisible'))), 'image/jpeg', 0.85));
+    const laisserPeindre = () => new Promise((resolve) => setTimeout(resolve, 30));
 
     function message(texte, erreur = false) {
         const m = $('cp-message');
@@ -148,31 +165,54 @@ const CopiesPapier = (() => {
         else { await retirerElement(brouillon.id); brouillon = null; }
     }
 
+    const estPdf = (nom, type) => type === 'application/pdf' || /\.pdf$/i.test(nom || '');
+
+    // La vignette paraît tout de suite, la page est réduite et son QRCode cherché ensuite (25/12/2026) : on photographie la
+    // suivante sans attendre. La photo d'origine est gardée dans la file jusque-là (`aPreparer`), elle survit donc à un
+    // rechargement ; l'envoi attend la fin des préparations.
     async function ajouterPages(liste) {
         if (!brouillon) brouillon = { id: uuid(), etat: 'brouillon', pages: [], ajouteLe: new Date().toISOString() };
-        let ajoutees = 0, viaQR = 0;
         for (const f of liste) {
-            const pdf = f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
-            let blob = f, slug = null, qr = false, nom = f.name || 'page';
-            try {
-                if (!pdf) {
-                    const img = await imageDe(f);
-                    const charge = await lireQR(img);
-                    if (charge && charge.slug) { slug = charge.slug; qr = true; viaQR++; }
-                    blob = await reduire(img);
-                    nom = nom.replace(/\.[^.]+$/, '') + '.jpg';
-                }
-            } catch (e) {
-                message(`${f.name} : ${e.message}`, true);
-                continue;
-            }
-            brouillon.pages.push({ idPiece: uuid(), nom, blob, slug, qr });
-            ajoutees++;
+            brouillon.pages.push({ idPiece: uuid(), nom: f.name || 'page', blob: f, slug: null, qr: false, ...(estPdf(f.name, f.type) ? {} : { aPreparer: true }) });
         }
-        await garderBrouillon();
         afficherCopie();
-        if (ajoutees === 1) message(viaQR ? 'Page ajoutée, QRCode lu.' : 'Page ajoutée.');
-        else if (ajoutees > 1) message(`${ajoutees} pages ajoutées${viaQR ? `, dont ${viaQR} avec un QRCode lu` : ''}.`);
+        message(liste.length > 1 ? `${liste.length} pages ajoutées.` : 'Page ajoutée.');
+        await garderBrouillon();
+        preparerPages();
+    }
+
+    let preparation = Promise.resolve();
+    function preparerPages() {
+        const suite = async () => {
+            for (;;) {
+                const page = brouillon && brouillon.pages.find((p) => p.aPreparer);
+                if (!page) return;
+                await preparerPage(page);
+                if (brouillon) await garderBrouillon();
+                afficherCopie();
+            }
+        };
+        preparation = preparation.then(suite, suite);
+        return preparation;
+    }
+
+    async function preparerPage(page) {
+        await laisserPeindre();
+        try {
+            const img = await imageDe(page.blob);
+            const reduite = dessiner(img, img.naturalWidth, img.naturalHeight, COTE_MAX);
+            page.blob = await enJpeg(reduite);
+            page.nom = page.nom.replace(/\.[^.]+$/, '') + '.jpg';
+            // Un seul QRCode suffit à ranger la copie dans son parcours.
+            if (!brouillon || !brouillon.pages.some((p) => p.qr)) {
+                const charge = await lireQR(reduite).catch(() => null);
+                if (charge && charge.slug) { page.slug = charge.slug; page.qr = true; }
+            }
+        } catch (e) {
+            message(`${page.nom} : ${e.message}`, true);
+            if (brouillon) brouillon.pages = brouillon.pages.filter((p) => p !== page);
+        }
+        delete page.aPreparer;
     }
 
     async function deplacerPage(i, sens) {
@@ -191,7 +231,18 @@ const CopiesPapier = (() => {
     }
 
     // La copie en file : rangée par le premier QRCode lu sur ses pages, sinon par le parcours choisi.
+    let envoiDemande = false;
     async function envoyerCopie() {
+        if (sansPage() || envoiDemande) return;
+        envoiDemande = true;
+        try {
+            if (brouillon.pages.some((p) => p.aPreparer)) message('⏳ Fin de la préparation des pages…');
+            while (!sansPage() && brouillon.pages.some((p) => p.aPreparer)) await preparerPages();
+            await mettreEnFile();
+        } finally { envoiDemande = false; }
+    }
+
+    async function mettreEnFile() {
         if (sansPage()) return;
         const lue = brouillon.pages.find((p) => p.qr && p.slug);
         const slug = lue ? lue.slug : $('cp-parcours').value;
@@ -216,7 +267,7 @@ const CopiesPapier = (() => {
         pages.forEach((p, i) => {
             const v = document.createElement('div');
             v.className = 'cp-vignette';
-            if (/\.pdf$/i.test(p.nom)) {
+            if (estPdf(p.nom)) {
                 const b = document.createElement('span');
                 b.className = 'cp-pdf';
                 b.textContent = 'PDF';
@@ -231,8 +282,8 @@ const CopiesPapier = (() => {
             }
             const numero = document.createElement('span');
             numero.className = 'cp-numero';
-            numero.textContent = 'p' + (i + 1) + (p.qr ? ' · QR' : '');
-            numero.title = p.qr ? 'QRCode lu sur cette page' : 'Pas de QRCode lu sur cette page';
+            numero.textContent = 'p' + (i + 1) + (p.aPreparer ? ' ⏳' : p.qr ? ' · QR' : '');
+            numero.title = p.aPreparer ? 'Page en préparation' : p.qr ? 'QRCode lu sur cette page' : 'Page prête';
             v.appendChild(numero);
             const bouton = (classe, texte, titre, fn, inactif) => {
                 const b = document.createElement('button');
@@ -489,6 +540,7 @@ const CopiesPapier = (() => {
         // La copie en cours, reprise telle qu'elle a été laissée (une page photographiée n'est jamais perdue).
         brouillon = (await lireFile()).find((x) => x.etat === 'brouillon') || null;
         afficherCopie();
+        preparerPages();
         $('cp-prendre').hidden = false;
         await afficher();
         envoyer();
