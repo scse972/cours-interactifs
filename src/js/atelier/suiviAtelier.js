@@ -175,7 +175,8 @@ const SuiviAtelier = {
         const p = new URLSearchParams(window.location.search);
         if (!p.get('salle')) {
             // Le téléphone d'une salle (ou l'appli installée) n'entre jamais par GitHub : retour à l'accueil des salles.
-            if (!SessionAgent.telephoneDeSalle()) return false;
+            // Sur le site d'un formateur en mode Personnel, il n'y a pas de salle : l'appli installée entre par le mot de passe.
+            if (!SessionAgent.telephoneDeSalle() || await SessionAgent.sitePersonnel()) return false;
             window.location.replace('appli.html');
             return true;
         }

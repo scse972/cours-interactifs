@@ -41,7 +41,20 @@ const AppliXedu = (function () {
 
     function hote(api) { try { return new URL(api).host + new URL(api).pathname.replace(/api\/?$/, ''); } catch (_) { return api; } }
 
+    // Le site d'un formateur en mode Personnel (SessionAgent.sitePersonnel) : pas de salle à rejoindre, la correction en
+    // salle s'ouvre directement, par son mot de passe.
+    let personnel = false;
+    function afficherPersonnel() {
+        const lu = suivi();
+        $('ax-suivi').innerHTML = `<div class="ax-carte"><h2>${echapper(lu ? lu.nom : 'Mon suivi')}</h2>${boutonSuivi(lu)}</div>`;
+        $('ax-salles').innerHTML = `<div class="ax-carte"><h2>En classe</h2>
+            <a class="ax-geste" href="suiviAtelier.html">${GESTES[0].titre}<small>Les demandes de validation, le code AR, le QR d'une question — avec votre mot de passe</small></a></div>`;
+        $('ax-sous').textContent = 'Suivre vos apprenants, corriger en salle.';
+        $('ax-rejoindre').hidden = true;
+    }
+
     function afficher() {
+        if (personnel) return afficherPersonnel();
         const zone = $('ax-salles');
         const toutes = SessionAgent.salles();
         const lu = suivi();
@@ -110,7 +123,9 @@ const AppliXedu = (function () {
     async function init() {
         $('ax-form-code').addEventListener('submit', (e) => { e.preventDefault(); rejoindre($('ax-code').value); $('ax-code').value = ''; });
         installation();
+        personnel = await SessionAgent.sitePersonnel();
         afficher();
+        if (personnel) return;
         const m = /[#&]appairer=([^&]+)/.exec(window.location.hash || '');
         if (m) {
             history.replaceState(null, '', window.location.pathname + window.location.search);

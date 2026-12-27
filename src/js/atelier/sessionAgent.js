@@ -133,7 +133,24 @@ const SessionAgent = (function () {
         return window.navigator.standalone === true;
     }
 
-    return { apiDuSite, appairer, rafraichir, rafraichirTout, oublier, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, telephoneDeSalle, appel, _lire: lire };
+    /**
+     * Vrai sur le site d'un formateur en mode Personnel (GitHub Pages, base Supabase ou Appwrite ; 27/12/2026) : il n'a ni
+     * salle ni QR d'invitation, on y entre par le mot de passe du formateur. storage/config.json, publié avec le site, le
+     * dit. Illisible : faux, donc le comportement d'un serveur XEdu.
+     */
+    let _personnel = null;
+    async function sitePersonnel() {
+        if (_personnel !== null) return _personnel;
+        try {
+            const r = await fetch((window.BASE || '').replace(/\/$/, '') + '/storage/config.json');
+            const c = r.ok ? await r.json() : null;
+            if (!c || !c.storage) return false;
+            _personnel = c.storage !== 'xedu';
+            return _personnel;
+        } catch (_) { return false; }
+    }
+
+    return { sitePersonnel, apiDuSite, appairer, rafraichir, rafraichirTout, oublier, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, telephoneDeSalle, appel, _lire: lire };
 })();
 
 window.SessionAgent = SessionAgent;
