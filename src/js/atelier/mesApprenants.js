@@ -5,10 +5,12 @@
 // période, message « reste à faire » prêt à envoyer. Voir, dans XSpro, docs/etude-xedu-de-poche-inscription.md.
 //
 // - LE FICHIER est choisi au téléphone (Google Drive ou la mémoire du téléphone), lu ici, JAMAIS modifié.
-// - RIEN DU SUIVI NE PART SUR LE RÉSEAU : ni au serveur XEdu, ni ailleurs. La page le garantit par sa politique de
-//   sécurité (Content-Security-Policy : seul le site lui-même est joignable) et ce fichier ne fait aucun fetch.
+// - RIEN DU FICHIER NE PART SUR LE RÉSEAU : ni au serveur XEdu, ni ailleurs. La page le garantit par sa politique de
+//   sécurité (Content-Security-Policy : seul le site lui-même est joignable) et ce fichier ne fait aucun fetch. Seules
+//   partent les remarques que le formateur écrit ici, chiffrées, vers la salle de son fichier : remarquesClasse.js.
 // - LA DERNIÈRE LECTURE reste dans ce téléphone (IndexedDB « xedu-suivi »), pour s'ouvrir sans réseau : les seules
-//   colonnes lues par extraire(), jamais le fichier, ni ses clés et jetons. « Oublier ce fichier » l'efface.
+//   colonnes lues par extraire(), jamais le fichier, ni ses jetons ni la clé de sa salle ; la clé des remarques y est non
+//   extractible. « Oublier ce fichier » l'efface.
 //   localStorage « xedu_suivi_v1 » en garde le nom, l'identité et la date, pour l'accueil (appliXedu.js).
 // - LES RÈGLES ET LES TEXTES sont ceux de XEdu au bureau : reglesSuivi.js, produit depuis XSpro. Ne rien recopier ici.
 // ============================================================================
@@ -28,6 +30,7 @@
         croix: '<path d="M6 6l12 12M18 6L6 18"/>',
         livre: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/>',
         rond: '<circle cx="12" cy="12" r="8"/>',
+        plume: '<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M12 8v5M9.5 10.5h5"/>',
         cadenas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
     };
     // état d'un apprenant ou d'une classe, puis d'une ligne : [dessin, couleur] ; les textes viennent des règles de XEdu
@@ -96,6 +99,7 @@
     }
     const lireGarde = (k) => garder((s) => s.get(k)).catch(() => undefined);
     const poserGarde = (k, v) => garder((s) => s.put(v, k), 'readwrite');
+    const R = window.RemarquesClasse({ lire: lireGarde, poser: poserGarde, change: (tout) => (tout ? !dlg.open && rendre() : majRemarques()) });
 
     // ── Lire le fichier. SQLite n'est chargé qu'à ce moment : revoir la dernière lecture n'en a pas besoin.
     let moteur = null;
@@ -115,7 +119,8 @@
             }))
         );
     }
-    // Seules ces colonnes sortent du fichier. Ni jeton, ni clé de salle. L'adresse sert au seul brouillon de courriel.
+    // Seules ces colonnes sortent du fichier. Ni jeton, ni clé de salle. L'adresse sert au seul brouillon de courriel ;
+    // `cleBrute`, qui chiffre les remarques, est aussitôt remplacée par une clé non extractible (lireFichier).
     function extraire(SQL, octets) {
         const d = new SQL.Database(octets);
         try {
@@ -147,8 +152,10 @@
             try {
                 periodes = P.lireDepuisPreferences(contexte('JSONcontextPreferencesDocument'));
             } catch {}
+            const stockage = contexte('JSONcontextStockageFichiers');
             return {
-                idDocument: contexte('JSONcontextStockageFichiers').idDocument || '',
+                idDocument: stockage.idDocument || '',
+                cleBrute: (stockage.salleXedu || {}).cleRemarques || '',
                 periodes,
                 parcours,
                 classes: lireT('listeClasses', ['idClasse', 'classe', 'statut', 'enseignant']),
@@ -281,7 +288,7 @@
         return `<button class="row" data-c="${esc(c.idClasse)}">${ic(IT[t.cle] || IT.AJour)}<span><strong>${esc(txt(c.classe) || 'Classe sans nom')}</strong><small>${esc(t.detail)}</small></span></button>`;
     };
     function classes() {
-        return `<h2>Mes classes</h2><p class="s">Lecture seule.</p>${choixPer()}${base.classes.map(ligneC).join('') || '<p>Aucune classe en cours dans ce fichier.</p>'}`;
+        return `<h2>Mes classes</h2>${R.disponible() ? '' : '<p class="s">Lecture seule.</p>'}${choixPer()}${base.classes.map(ligneC).join('') || '<p>Aucune classe en cours dans ce fichier.</p>'}`;
     }
     const FI = {
         tous: ['Tous', () => true],
@@ -295,10 +302,11 @@
         const l = siennes(e),
             m = l.filter(aMoi).length,
             x = l.filter(aRendre).length,
-            r = l.filter((k) => k.app.cleIcone === 'enRetard').length;
+            r = l.filter((k) => k.app.cleIcone === 'enRetard').length,
+            q = R.liste(e.id).length;
         return (
-            [m && `${m} à faire par moi`, x && `${x} à rendre${r ? ` dont ${r} en retard` : ''}`].filter(Boolean).join(' · ') ||
-            E.ICONES_TRAVAIL.fr[etat(e).cle].title
+            ([m && `${m} à faire par moi`, x && `${x} à rendre${r ? ` dont ${r} en retard` : ''}`].filter(Boolean).join(' · ') ||
+                E.ICONES_TRAVAIL.fr[etat(e).cle].title) + (q ? ` · ⏳ ${q} remarque${q > 1 ? 's' : ''}` : '')
         );
     }
     // Une recherche ne tient compte ni des accents, ni de la casse, ni de l'ordre du nom et du prénom.
@@ -307,10 +315,12 @@
     const retenus = () => deClasse().filter((e) => trouve(e, cherche) && FI[filtre][1](e));
     const rangees = () =>
         retenus()
-            .map(
-                (e) =>
-                    `<button class="row" data-e="${esc(e.id)}">${ic(IT[etat(e).cle])}<span><strong>${esc(e.nomv)}</strong><small>${esc(compte(e))}</small></span></button>`,
-            )
+            .map((e) => {
+                const r = `<button class="row" data-e="${esc(e.id)}">${ic(IT[etat(e).cle])}<span><strong>${esc(e.nomv)}</strong><small>${esc(compte(e))}</small></span></button>`;
+                return R.disponible() && activites(e).length
+                    ? `<div class="rr">${r}<button class="plus" data-q="${esc(e.id)}" aria-label="Remarque pour ${esc(e.nomv)}">${svg(D.plume)}</button></div>`
+                    : r;
+            })
             .join('') || '<p>Aucun apprenant ici.</p>';
     const liste = () =>
         `<button class="ret" data-r="c">‹ Mes classes</button><h2>${esc(txt(classe().classe))}</h2><div class="act"><button data-m="classe">Envoyer le reste à faire</button><button class="alt" data-k="1">Bilan pour le conseil</button></div>${choixPer()}<div class="ch" role="group" aria-label="Filtrer">${Object.entries(
@@ -319,7 +329,7 @@
             .map(([k, f]) => `<button data-f="${k}" aria-pressed="${k === filtre}">${f[0]} ${deClasse().filter(f[1]).length}</button>`)
             .join(
                 '',
-            )}</div><label for="ch">Chercher un nom</label><input id="ch" type="search" autocomplete="off" value="${esc(cherche)}"><div id="rg">${rangees()}</div>`;
+            )}</div><label for="ch">Chercher un nom</label><input id="ch" type="search" autocomplete="off" value="${esc(cherche)}">${R.aEnregistrer() ? '<p class="info">Pour écrire des remarques d’ici : enregistrez ce fichier une fois dans XEdu, puis « Mon fichier », « Actualiser ».</p>' : ''}<div id="rg">${rangees()}</div>`;
     const enSus = (l) => {
         const n = (k) => +(new RegExp(k + ':(\\d+)').exec(l.enSuspens || '') || [])[1] || 0;
         return [
@@ -424,10 +434,123 @@
             l = siennes(e).sort(parLimite),
             m = l.filter(aMoi),
             x = l.filter(aRendre);
-        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p>
+        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p><div id="rq">${remarques(e)}</div>
   <h3>À rendre par l’apprenant</h3>${x.map((k) => travail(k, k.app.cleIcone) + detail(k)).join('') || '<p class="s">Rien.</p>'}${x.length ? '<div class="act"><button data-m="eleve">Envoyer le reste à faire</button></div>' : ''}
   <h3>À faire par moi</h3>${Number(e.aEvaluer) ? `<div class="row">${ic(IT.TravailAEvaluer)}<span><strong>Marqué « à évaluer » dans la liste</strong></span></div>` : ''}${m.map((k) => travail(k, k.cleIcone, enSus(k))).join('') || (Number(e.aEvaluer) ? '' : '<p class="s">Rien.</p>')}
   <h3 id="bil">Bilan des évaluations</h3>${!bilan ? `<div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}</div>`;
+    }
+    // ── Les remarques en classe : envoyées à XEdu, qui les ajoute au journal (remarquesClasse.js)
+    const CHAMPS = { suiviEvaluations: 'Suivi des évaluations', appreciation: 'Appréciation' };
+    const dit = (r) =>
+        r.tropTard
+            ? ['XEdu l’avait déjà reprise : à corriger dans XEdu', 'or']
+            : r.etat === 'aEnvoyer'
+              ? [r.erreur ? 'Pas envoyée : ' + r.erreur : '⏳ Partira dès que le réseau revient', r.erreur ? 'red' : 'or']
+              : r.etat === 'refus'
+                ? [r.refus === 'LIGNE_DISPARUE' ? 'XEdu ne trouve plus cette activité pour cet apprenant : actualisez votre fichier, puis modifiez ou supprimez' : 'XEdu n’a pas pu la lire : actualisez votre fichier, puis modifiez ou supprimez', 'red']
+                : r.etat === 'attente'
+                  ? ['⏳ Pas encore dans XEdu', 's']
+                  : [r.etat === 'prise' ? 'Dans XEdu, fichier pas encore enregistré' : 'Dans XEdu. Visible ici après « Actualiser »', 'ok'];
+    const titreDe = (r) => (base.lignes.find((l) => String(l.idActivite) === r.idActivite) || {}).titre || 'Activité retirée';
+    function remarques(e) {
+        if (!R.disponible()) return '';
+        return `${activites(e).length ? `<div class="act"><button data-q="${esc(e.id)}">+ Remarque</button></div>` : ''}${R.liste(e.id)
+            .map((r) => {
+                const [t, c] = dit(r),
+                    libre = ['aEnvoyer', 'attente', 'refus'].includes(r.etat);
+                return `<div class="rq"><p>${esc(r.texte)}</p><p class="s">${esc(titreDe(r))}${r.champ === 'appreciation' ? ' · Appréciation' : ''}</p><p class="s"><span class="${c}">${esc(t)}</span></p>${libre ? `<button class="lien" data-qm="${r.id}">Modifier</button><button class="lien" data-qs="${r.id}">Supprimer</button>` : ''}</div>`;
+            })
+            .join('')}`;
+    }
+    // Seule la zone des remarques est refaite : une saisie, une recherche, le défilement restent.
+    function majRemarques() {
+        if (!base || conseil) return;
+        const e = el && base.eleves.find((x) => String(x.id) === el);
+        if (e && $('#rq')) $('#rq').innerHTML = remarques(e);
+        else if ($('#rg')) $('#rg').innerHTML = rangees();
+    }
+    // Ses activités sur la période, une fois chacune : les dernières utilisées dans la classe, celles en cours, les autres.
+    // Aucune n'est connue de l'appli : attitude, projet ou parcours, elles viennent du fichier.
+    function activites(e) {
+        const vues = new Set(),
+            rec = R.recents(String(e.idClasse)),
+            rang = (l) => {
+                const i = rec.indexOf(String(l.idActivite));
+                return i >= 0 ? i : aRendre(l) || aMoi(l) || Number(l.listeActivites_nonSuivi) ? 100 : 200;
+            };
+        return siennes(e)
+            .sort((a, b) => rang(a) - rang(b) || String(b.dateDiffusion || '').localeCompare(String(a.dateDiffusion || '')))
+            .filter((l) => !vues.has(String(l.idActivite)) && vues.add(String(l.idActivite)));
+    }
+    // Les phrases déjà écrites pour cette activité, dans cette colonne, sans leur date : les plus fréquentes d'abord.
+    function phrases(idActivite, champ) {
+        const n = new Map();
+        const compter = (t) =>
+            txt(t)
+                .replace(/🔗[\s\S]*?🔗/g, '\n')
+                .split('\n')
+                .map((x) => x.replace(/\s*\(?\s*(?:le\s+)?\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b\s*\)?/gi, ' ').replace(/\s+/g, ' ').replace(/^[\s:,;.-]+|[\s:,;-]+$/g, ''))
+                .filter((x) => x.length > 2 && x.length <= 80)
+                .forEach((x) => n.set(plat(x), { x: (n.get(plat(x)) || { x }).x, k: (n.get(plat(x)) || { k: 0 }).k + 1 }));
+        base.lignes.filter((l) => String(l.idActivite) === idActivite).forEach((l) => compter(l[champ]));
+        R.liste()
+            .filter((r) => r.idActivite === idActivite && r.champ === champ)
+            .forEach((r) => compter(r.texte));
+        return [...n.values()].sort((a, b) => b.k - a.k).slice(0, 8).map((v) => v.x);
+    }
+    function remarque(id, r) {
+        const e = base.eleves.find((x) => String(x.id) === id),
+            c = String(e.idClasse),
+            l = activites(e),
+            derniere = R.recents(c)[0];
+        let act = r ? r.idActivite : l.length === 1 ? String(l[0].idActivite) : derniere,
+            champ = r ? r.champ : R.champ();
+        if (!l.some((x) => String(x.idActivite) === act)) act = null;
+        dlg.innerHTML = `<h2>${esc(e.nomv)}</h2><div id="ra"></div><label for="rt">Remarque</label><textarea id="rt" maxlength="500">${esc(r ? r.texte : '')}</textarea><div class="ch ph" id="rp"></div><div class="ch" role="group" aria-label="Où l’écrire">${Object.entries(CHAMPS)
+            .map(([k, t]) => `<button type="button" data-ch="${k}">${t}</button>`)
+            .join('')}</div><p id="re" class="err" role="status"></p><div class="act"><button type="button" id="ro">Envoyer</button><button type="button" class="alt" id="rf">Fermer</button></div>`;
+        const t = $('#rt');
+        const faire = () => {
+            const x = l.find((k) => String(k.idActivite) === act),
+                absente = !act && !r && derniere && base.lignes.find((k) => String(k.idActivite) === derniere);
+            $('#ra').innerHTML = x
+                ? `<div class="choix"><strong>${esc(x.titre)}</strong>${l.length > 1 ? '<button type="button" class="lien" data-a="">Changer</button>' : ''}</div>`
+                : `<p class="s">${absente ? `N’a pas « ${esc(absente.titre)} ». ` : ''}Pour quelle activité ?</p><div class="ch ph">${l.map((k) => `<button type="button" data-a="${esc(k.idActivite)}">${esc(k.titre)}</button>`).join('')}</div>`;
+            $('#rp').innerHTML = x
+                ? phrases(act, champ)
+                      .map((p) => `<button type="button" data-ph="${esc(p)}">${esc(p)}</button>`)
+                      .join('')
+                : '';
+            $('#re').textContent = '';
+            dlg.querySelectorAll('[data-ch]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.ch === champ));
+        };
+        dlg.onclick = (ev) => {
+            const b = ev.target.closest('button');
+            if (!b) return;
+            const d = b.dataset;
+            if (d.a !== undefined) act = d.a || null;
+            else if (d.ch) champ = d.ch;
+            else if (d.ph) return void (t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + d.ph);
+            else return;
+            faire();
+        };
+        $('#rf').onclick = () => dlg.close();
+        $('#ro').onclick = () => {
+            const x = l.find((k) => String(k.idActivite) === act);
+            let texte = t.value.trim();
+            if (!x || !texte) return void ($('#re').textContent = x ? 'Écrivez la remarque, ou touchez une phrase.' : 'Choisissez l’activité.');
+            // La date du jour, pour le suivi seulement : une appréciation ne se date pas.
+            const jour = jma(base.jour).slice(0, 5);
+            if (!r && champ === 'suiviEvaluations' && !texte.includes(jour)) texte += ` (${jour})`;
+            R.retenir(c, act, champ);
+            R.ecrire({ ...(r ? { id: r.id } : {}), idEleve: id, idJournal: String(x.idJournal), idActivite: act, champ, texte });
+            dlg.close();
+            majRemarques();
+        };
+        dlg.onclose = () => (dlg.onclick = dlg.onclose = null);
+        faire();
+        dlg.showModal();
+        dlg.scrollTop = 0;
     }
     // Le bilan imprimé de XEdu : toutes les lignes de la période, par période puis date de diffusion. Sans moyenne, comme lui.
     const bilanDe = (e) =>
@@ -486,7 +609,8 @@
         const adr = C.adressesValides(gens.map((e) => e.lienContact1)),
             t = $('#mt'),
             dit = (x) => ($('#mi').textContent = x);
-        let court = true;
+        let court = true,
+            rien = false;
         const copier = async () => {
             try {
                 await navigator.clipboard.writeText(t.value);
@@ -509,10 +633,10 @@
             for (const i of ['#mw', '#mm', '#mc']) $(i).hidden = !t.value;
             dit(
                 !t.value
-                    ? 'Rien à rendre : aucun message.'
-                    : adr.length
+                    ? 'Message vide : écrivez-le pour pouvoir l’envoyer.'
+                    : (rien ? 'Rien à rendre : le message le dit. ' : '') + (adr.length
                       ? `Courriel : ${adr.length} adresse${adr.length > 1 ? 's, en copie cachée' : ''}.`
-                      : 'Aucune adresse dans le fichier : à ajouter dans le courriel.',
+                      : 'Aucune adresse dans le fichier : à ajouter dans le courriel.'),
             );
         };
         const faire = () => {
@@ -550,6 +674,14 @@
                 $('#ma').textContent = m.rares.length
                     ? `Attention, la classe peut deviner de qui il s’agit. Un ou deux élèves seulement doivent encore rendre : ${m.rares.join(' ; ')}.`
                     : '';
+            }
+            // Rien à rendre : le message le dit, au lieu d'être vide (on croyait le texte joint, 27/12/2026).
+            rien = !t.value;
+            if (rien) {
+                const jour = jma(base.jour),
+                    signe = un ? '' : txt(classe().enseignant);
+                t.value = `Bonjour${un ? ' ' + gens[0].nomv : ''},\n\n${avant ? `Vous n’avez aucun travail à rendre avant le ${jma(avant)} (point fait le ${jour}).` : `Vous êtes à jour au ${jour} : aucun travail à rendre.`}\n\nCordialement${signe ? ',\n' + signe : '.'}`;
+                if (!un) $('#mx').textContent = 'Personne n’a de travail à rendre. Aucun nom, aucune note.';
             }
             liens();
         };
@@ -611,6 +743,8 @@
         lu.nom = f.name;
         lu.luLe = mtn;
         lu.enregistre = f.lastModified && mtn - f.lastModified > 120000 ? f.lastModified : null;
+        lu.cleRemarques = await R.importer(lu.cleBrute);
+        delete lu.cleBrute;
         const meme = base && base.lu.idDocument && base.lu.idDocument === lu.idDocument,
             per = meme ? base.periodes : null;
         poser(lu);
@@ -630,6 +764,7 @@
         const s = salleVoulue();
         avis = s && s !== lu.idDocument ? `Ce fichier n’est pas celui de la salle${nomSalle() ? ' « ' + nomSalle() + ' »' : ''}.` : '';
         if (dlg.open) dlg.close();
+        await R.ouvrir(lu);
         rendre();
         try {
             await poserGarde('lecture', lu);
@@ -704,6 +839,7 @@
     }
     async function oublier() {
         base = poignee = null;
+        R.ouvrir(null);
         cl = el = null;
         conseil = bilan = false;
         avis = '';
@@ -720,9 +856,13 @@
     }
     const AIDE_CHOIX =
         '<p class="s">Dans Drive (menu ☰ de la fenêtre qui s’affiche), touchez la loupe et tapez « xspro » : il ne reste que vos fichiers.</p><p class="s"><button class="lien" data-tout="1">Il n’apparaît pas ou reste grisé ? Montrer tous les fichiers</button></p>';
+    const prive = () =>
+        window.SessionAgent.salles().some((x) => x.salle.remarques)
+            ? 'Le téléphone ne modifie jamais le fichier. Seules partent les remarques que vous écrivez, chiffrées : le serveur ne peut pas les lire.'
+            : 'Le fichier n’est jamais modifié et rien ne part sur Internet.';
     const quand = () => (base.lu.enregistre ? 'enregistré le ' + fd(new Date(base.lu.enregistre)) : 'lu le ' + fd(new Date(base.lu.luLe)));
     function fenetre() {
-        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
+        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">${prive()} La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
         if (poignee) $('#fa').onclick = actualiser;
         $('#fc').onclick = () => choisir();
         dlg.querySelector('[data-tout]').onclick = () => choisir(true);
@@ -732,13 +872,14 @@
             if (b.dataset.sur) oublier();
             else {
                 b.dataset.sur = 1;
-                b.textContent = 'Confirmer : effacer de ce téléphone';
+                const n = R.nonEnvoyees();
+                b.textContent = 'Confirmer : effacer de ce téléphone' + (n ? ` et perdre ${n} remarque${n > 1 ? 's' : ''} pas envoyée${n > 1 ? 's' : ''}` : '');
             }
         };
         if (!dlg.open) dlg.showModal();
     }
     const accueil = () =>
-        `<h2>Ouvrir votre fichier</h2><p>Voyez ce qui reste à faire, préparez le message pour un apprenant ou la classe, consultez le bilan d’une période.</p>${nomSalle() ? `<p>Choisissez le fichier de « ${esc(nomSalle())} ».</p>` : ''}<div class="act"><button id="ouvrir">Choisir mon fichier</button></div><p id="fe" role="status"></p>${AIDE_CHOIX}<p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone pour s’ouvrir sans réseau.</p>`;
+        `<h2>Ouvrir votre fichier</h2><p>Voyez ce qui reste à faire, préparez le message pour un apprenant ou la classe, consultez le bilan d’une période.</p>${nomSalle() ? `<p>Choisissez le fichier de « ${esc(nomSalle())} ».</p>` : ''}<div class="act"><button id="ouvrir">Choisir mon fichier</button></div><p id="fe" role="status"></p>${AIDE_CHOIX}<p class="s">${prive()} La dernière lecture, notes comprises, reste dans ce téléphone pour s’ouvrir sans réseau.</p>`;
 
     // ── Affichage et navigation. Le bouton Retour du téléphone remonte d'un écran.
     function rendre() {
@@ -787,6 +928,14 @@
         if (!b || !base) return;
         const d = b.dataset;
         if (d.m) message(d.m);
+        else if (d.q) remarque(d.q);
+        else if (d.qm) {
+            const r = R.liste(el).find((x) => x.id === d.qm);
+            if (r) remarque(el, r);
+        } else if (d.qs) {
+            R.retirer(d.qs);
+            majRemarques();
+        }
         else if (d.p) pastilles();
         else if (d.v) passer(Number(d.v));
         else if (d.k) {
@@ -885,6 +1034,7 @@
             try {
                 poser(lu);
                 poignee = (await lireGarde('poignee')) || null;
+                await R.ouvrir(lu);
             } catch {
                 base = null;
             }

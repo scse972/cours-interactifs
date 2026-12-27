@@ -76,6 +76,7 @@ const COQUILLE_LEGERE = [
     'src/js/atelier/appliXedu.js',
     'src/js/atelier/sessionAgent.js',
     'src/html/mesApprenants.html',
+    'src/js/atelier/remarquesClasse.js',
     'src/js/atelier/mesApprenants.js',
     'src/js/atelier/reglesSuivi.js',
     'storage/config.json',
