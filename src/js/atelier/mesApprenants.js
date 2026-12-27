@@ -383,7 +383,7 @@
         dlg.innerHTML = `<h2>${esc(txt(classe().classe))}</h2><form id="pf"><label for="pq">Chercher un nom</label><input id="pq" type="search" autocomplete="off" enterkeyhint="go"></form><div class="pas-l" id="pl">${de('')}</div><div class="act"><button type="button" class="alt" id="px">Fermer</button></div>`;
         const vers = (id) => {
             dlg.close();
-            aller({ cl, el: id, conseil }, true);
+            changer(id);
         };
         $('#pq').oninput = (e) => ($('#pl').innerHTML = de(e.target.value));
         // « Entrée » ouvre le premier trouvé.
@@ -399,10 +399,21 @@
         $('#px').onclick = () => dlg.close();
         dlg.showModal(); // le doigt arrive sur la pastille en cours (autofocus), pas dans la recherche : le clavier cacherait tout
     }
+    // Le bilan déplié d'une fiche le reste chez le suivant ; et si l'on était descendu jusqu'à lui, on y arrive.
+    function changer(id) {
+        const ouvert = bilan,
+            b = $('#bil'),
+            auBilan = ouvert && b && b.getBoundingClientRect().top < innerHeight / 2;
+        aller({ cl, el: id, conseil }, true);
+        if (!ouvert) return;
+        bilan = true;
+        rendre();
+        if (auBilan) $('#bil').scrollIntoView();
+    }
     function passer(pas) {
         const e = voisin(pas);
         if (!e) return;
-        aller({ cl, el: String(e.id), conseil }, true);
+        changer(String(e.id));
         const c = $('#corps');
         if (c.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
             c.animate([{ transform: `translateX(${pas * 48}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
@@ -416,7 +427,7 @@
         return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p>
   <h3>À rendre par l’apprenant</h3>${x.map((k) => travail(k, k.app.cleIcone) + detail(k)).join('') || '<p class="s">Rien.</p>'}${x.length ? '<div class="act"><button data-m="eleve">Envoyer le reste à faire</button></div>' : ''}
   <h3>À faire par moi</h3>${Number(e.aEvaluer) ? `<div class="row">${ic(IT.TravailAEvaluer)}<span><strong>Marqué « à évaluer » dans la liste</strong></span></div>` : ''}${m.map((k) => travail(k, k.cleIcone, enSus(k))).join('') || (Number(e.aEvaluer) ? '' : '<p class="s">Rien.</p>')}
-  <h3>Bilan des évaluations</h3>${!bilan ? `<p class="s">Masqué : votre écran peut être vu.</p><div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}</div>`;
+  <h3 id="bil">Bilan des évaluations</h3>${!bilan ? `<div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}</div>`;
     }
     // Le bilan imprimé de XEdu : toutes les lignes de la période, par période puis date de diffusion. Sans moyenne, comme lui.
     const bilanDe = (e) =>
