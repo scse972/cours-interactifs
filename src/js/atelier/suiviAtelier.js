@@ -629,10 +629,12 @@ const SuiviAtelier = {
         const titre = document.getElementById('choix-titre'), champ = document.getElementById('champ-nom');
         titre.hidden = !l.titre;
         titre.textContent = l.titre || '';
-        champ.hidden = l.type !== 'apprenants' || l.lignes.length <= 8;
+        champ.hidden = l.lignes.length < 5;
+        champ.placeholder = l.type === 'parcours' ? 'Chercher un parcours' : 'Chercher un nom';
+        champ.setAttribute('aria-label', champ.placeholder);
         const cherche = champ.hidden ? '' : sansAccent(champ.value.trim());
         const tout = !!this._toutVoir[l.type];
-        // Une recherche porte sur tout le monde : on doit trouver quelqu'un même si rien ne l'attend.
+        // Une recherche porte sur toute la liste : on doit trouver un parcours ou un apprenant même si rien n'y attend.
         const montrees = l.lignes.filter(x => (cherche ? sansAccent(x.libelle).includes(cherche) : tout || x.rang < 3))
             .sort((a, b) => (tout || cherche ? 0 : a.rang - b.rang));
 
@@ -640,7 +642,7 @@ const SuiviAtelier = {
         zone.innerHTML = '';
         if (!montrees.length) {
             zone.innerHTML = '<div class="sa-bloc-lecture"></div>';
-            zone.firstChild.textContent = l.erreur ? l.vide : cherche ? 'Aucun apprenant de ce nom.' : !l.lignes.length ? l.aucun
+            zone.firstChild.textContent = l.erreur ? l.vide : cherche ? (l.type === 'parcours' ? 'Aucun parcours de ce nom.' : 'Aucun apprenant de ce nom.') : !l.lignes.length ? l.aucun
                 : 'Rien à corriger pour le moment. ' + l.vide;
         }
         const eleves = montrees.map(x => x.eleve);
