@@ -8,7 +8,9 @@
 //     proposition, validée dans XEdu ;
 //   - « Copies papier » (copies) : copiesPapier.html, les photos relevées par le fichier.
 // « Mes apprenants » (mesApprenants.html, 27/12/2026) ne dépend d'aucun geste : c'est le fichier du formateur, lu dans ce
-// téléphone. Il paraît dans la salle de ce fichier quand le téléphone la suit, sinon dans sa propre carte.
+// téléphone. Il paraît dans la salle de ce fichier quand le téléphone la suit, sinon sous « Mon fichier ».
+// « Mon fichier », en tête, dit lequel est lu et de quand il date, et mène à la fenêtre qui le relit ou en change
+// (mesApprenants.html#fichier) : « Apprenants » et « Correction » s'en servent tous les deux.
 // Le QR d'une salle mène ici avec #appairer=CODE : le téléphone est relié aussitôt.
 // ============================================================================
 
@@ -32,10 +34,16 @@ const AppliXedu = (function () {
 
     /** Le fichier lu par « Mes apprenants » : { nom, idDocument, enregistre, luLe }, ou null. */
     function suivi() { try { return JSON.parse(localStorage.getItem('xedu_suivi_v1')); } catch (_) { return null; } }
-    function boutonSuivi(s, salle) {
+    const pageSuivi = (salle) => 'mesApprenants.html' + (salle ? '?salle=' + encodeURIComponent(salle) : '');
+    const boutonSuivi = (salle) => `<a class="ax-geste" href="${pageSuivi(salle)}">👥 Mes apprenants<small>Reste à faire, bilans, messages</small></a>`;
+    /** salle : celle de ce fichier si le téléphone la suit ; « Mes apprenants » est alors dans sa carte. */
+    function carteFichier(s, salle) {
         const jour = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-        const aide = s ? (s.enregistre ? 'Enregistré le ' + jour(s.enregistre) : 'Lu le ' + jour(s.luLe)) : 'Votre fichier XEdu : reste à faire, bilans';
-        return `<a class="ax-geste" href="mesApprenants.html${salle ? '?salle=' + encodeURIComponent(salle) : ''}">👥 Mes apprenants<small>${echapper(aide)}</small></a>`;
+        return `<div class="ax-carte"><h2>Mon fichier</h2>
+            <p class="ax-meta">${s ? `<strong class="ax-nom">${echapper(s.nom)}</strong>${s.enregistre ? 'Enregistré le ' + jour(s.enregistre) + '. ' : ''}Lu ici le ${jour(s.luLe)}.`
+        : 'Aucun fichier choisi sur ce téléphone. Il sert à suivre vos apprenants et les activités hors parcours.'}</p>
+            <a class="ax-fichier" href="${pageSuivi(salle)}#fichier">${s ? 'Relire ou changer de fichier' : 'Choisir mon fichier'}</a>
+            ${s && !salle ? boutonSuivi() : ''}</div>`;
     }
 
     function hote(api) { try { return new URL(api).host + new URL(api).pathname.replace(/api\/?$/, ''); } catch (_) { return api; } }
@@ -45,7 +53,7 @@ const AppliXedu = (function () {
     let personnel = false;
     function afficherPersonnel() {
         const lu = suivi();
-        $('ax-suivi').innerHTML = `<div class="ax-carte"><h2>${echapper(lu ? lu.nom : 'Mon suivi')}</h2>${boutonSuivi(lu)}</div>`;
+        $('ax-suivi').innerHTML = carteFichier(lu);
         $('ax-salles').innerHTML = `<div class="ax-carte"><h2>En classe</h2>
             <a class="ax-geste" href="suiviAtelier.html">${GESTES[0].titre}<small>${GESTES[0].aide}, avec votre mot de passe</small></a></div>`;
         $('ax-sous').textContent = 'Suivre vos apprenants, corriger en salle.';
@@ -59,7 +67,7 @@ const AppliXedu = (function () {
         const toutes = SessionAgent.salles();
         const lu = suivi();
         const saSalle = lu && lu.idDocument ? toutes.find((x) => x.salle.idSalle === lu.idDocument) : null;
-        $('ax-suivi').innerHTML = saSalle ? '' : `<div class="ax-carte"><h2>${echapper(lu ? lu.nom : 'Mon suivi')}</h2>${boutonSuivi(lu)}</div>`;
+        $('ax-suivi').innerHTML = carteFichier(lu, saSalle && saSalle.salle.idSalle);
         // « Rejoindre une salle » : dépliée sans salle, repliée (« Rejoindre une autre salle ») dès qu'il y en a une.
         $('ax-rejoindre').hidden = false;
         $('ax-rejoindre').open = !toutes.length;
@@ -77,7 +85,7 @@ const AppliXedu = (function () {
                 const gestes = GESTES.filter((g) => g.noms.some((n) => (salle.gestes || []).includes(n)))
                 html += `<div class="ax-carte"><h2>${echapper(salle.nom)}</h2>
                     <p class="ax-meta">Formateur : ${echapper(salle.formateur || '?')} · ${(salle.slugs || []).length} parcours · ${salle.ecritureDirecte ? 'vos corrections sont écrites directement' : 'vos questions scannées sont validées dans XEdu'}</p>
-                    ${saSalle && saSalle.api === api && saSalle.salle === salle ? boutonSuivi(lu, salle.idSalle) : ''}
+                    ${saSalle && saSalle.api === api && saSalle.salle === salle ? boutonSuivi(salle.idSalle) : ''}
                     ${gestes.map((g) => `<button class="ax-geste" type="button" data-page="${g.page}" data-api="${echapper(api)}" data-salle="${echapper(salle.idSalle)}">${g.titre}<small>${g.aide}</small></button>`).join('')
                     || '<p class="ax-meta">Aucun geste permis : voir le formateur.</p>'}
                     <button class="ax-quitter" type="button" data-quitter="${echapper(salle.idSalle)}" data-api="${echapper(api)}" data-nom="${echapper(salle.nom)}">Quitter cette salle</button>
