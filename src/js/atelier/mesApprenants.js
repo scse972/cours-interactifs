@@ -204,7 +204,8 @@
         const eleves = lu.eleves
             .map((e) => ({ ...e, nomv: txt(e.nomPrenom) || (txt(e.nom) + ' ' + txt(e.prenom)).trim() }))
             .filter((e) => e.nomv);
-        base = { lu, classes: lu.classes, eleves, lignes, periodes: lu.periodes, jour };
+        // XEdu peut retenir plusieurs périodes à la fois, le téléphone une seule : la première du filtre.
+        base = { lu, classes: lu.classes, eleves, lignes, periodes: lu.periodes.slice(0, 1), jour };
         etats();
     }
     const etats = () =>
@@ -227,7 +228,7 @@
                     .map((i) => [i]),
             ],
             k = base.periodes.join();
-        if (!l.some((x) => x.join() === k)) l.push(base.periodes);
+        if (!l.some((x) => x.join() === k)) l.push(base.periodes); // la période du filtre, même sans travail
         return `<label for="per">Période</label><select id="per">${l.map((x) => `<option value="${x.join()}" ${x.join() === k ? 'selected' : ''}>${esc(nomPer(x))}</option>`).join('')}</select>`;
     };
     // Ce que l'apprenant a encore à rendre : son état seul, même si une autre partie du travail attend le formateur.
