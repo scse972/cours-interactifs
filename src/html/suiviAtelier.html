@@ -181,6 +181,7 @@
         .co-hors h2 span { padding: 1px 8px; border-radius: 8px; background: white; font-size: 13px; }
         .co-hors h2 span:empty { display: none; }
         .co-hors .sa-bouton { margin-top: 0.75rem; }
+        #hors-note:not(:empty) { margin: 0 0.25rem 0.9rem; font-size: 0.9rem; }
         .co-hors .co-carte > p { margin: 0; font-size: 0.9rem; }
         .co-hors .co-carte.co-mot { padding: 0.9rem; }
         body:has(#hors:not([hidden])) .ecran[data-ecran="choix"]:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--ba-haut) - var(--ba-bas) - 1.5rem); }
@@ -257,6 +258,7 @@
         <!-- Les activités hors parcours du fichier de cette salle (lot 4) : mesApprenants.js les relève et les ouvre. -->
         <section id="hors" class="co-hors" aria-labelledby="hors-titre" hidden>
             <h2 id="hors-titre">Hors parcours <span id="hors-nombre"></span></h2>
+            <div id="hors-note"></div>
             <div id="hors-liste"></div>
             <p class="sa-note co-plus" id="hors-manque"></p>
         </section>

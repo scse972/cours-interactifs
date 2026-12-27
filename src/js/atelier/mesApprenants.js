@@ -71,8 +71,7 @@
             .replace(/<br\s*\/?>/gi, '\n')
             .trim();
 
-    const CLE_RESUME = 'xedu_suivi_v1',
-        CLE_HORS = 'xedu_hors_parcours_v1';
+    const CLE_RESUME = 'xedu_suivi_v1';
     let base = null,
         cl = null,
         act = null, // l'activité dont on fait le tour, ouverte depuis « Correction »
@@ -84,29 +83,9 @@
         cherche = '',
         avis = '';
 
-    // ── La dernière lecture, gardée dans ce téléphone
-    const magasin = () =>
-        new Promise((ok, non) => {
-            const r = indexedDB.open('xedu-suivi', 1);
-            r.onupgradeneeded = () => r.result.createObjectStore('k');
-            r.onsuccess = () => ok(r.result);
-            r.onerror = () => non(r.error);
-        });
-    async function garder(faire, mode = 'readonly') {
-        const d = await magasin();
-        try {
-            return await new Promise((ok, non) => {
-                const t = d.transaction('k', mode),
-                    r = faire(t.objectStore('k'));
-                t.oncomplete = () => ok(r && r.result);
-                t.onerror = t.onabort = () => non(t.error);
-            });
-        } finally {
-            d.close();
-        }
-    }
-    const lireGarde = (k) => garder((s) => s.get(k)).catch(() => undefined);
-    const poserGarde = (k, v) => garder((s) => s.put(v, k), 'readwrite');
+    // ── La dernière lecture, gardée dans ce téléphone : lectureSuivi.js, commun avec « Correction »
+    const G = window.LectureSuivi;
+    const { lireGarde, poserGarde, sansArchives, aRendre, aMoi, HORS } = G;
     const R = window.RemarquesClasse({ lire: lireGarde, poser: poserGarde, change: (tout) => (tout ? !dlg.open && rendre() : majRemarques()) });
 
     // ── Lire le fichier. SQLite n'est chargé qu'à ce moment : revoir la dernière lecture n'en a pas besoin.
@@ -194,33 +173,9 @@
             d.close();
         }
     }
-    // Une classe archivée (statut 2) n'est ni montrée, ni gardée dans le téléphone, avec ses apprenants et leur journal.
-    function sansArchives(lu) {
-        const id = (l, k) => new Set(l.map((x) => String(x[k]))),
-            classes = lu.classes.filter((c) => Number(c.statut) !== 2),
-            c = id(classes, 'idClasse'),
-            eleves = lu.eleves.filter((e) => c.has(String(e.idClasse))),
-            e = id(eleves, 'id');
-        return { ...lu, classes, eleves, journal: lu.journal.filter((l) => e.has(String(l.idEleve))) };
-    }
     // Les états sont recalculés à chaque ouverture : « en retard » dépend du jour, pas de la lecture.
     function poser(lu) {
-        lu = sansArchives(lu); // une lecture gardée avant ce tri en contient encore
-        const act = new Map(lu.activites.map((a) => [String(a.idActivite), a])),
-            num = new Map(lu.parcours.map((p) => [String(p.idParcours), p.numero])),
-            jour = E.dateDuJourJournal();
-        const lignes = lu.journal.map((l) => {
-            const a = act.get(String(l.idActivite)) || {};
-            const x = { ...l, listeActivites_lienParcours: a.lienParcours, listeActivites_nonSuivi: a.nonSuivi };
-            x.titre = txt(l.intitule) || txt(a.intitule) || 'Sans intitulé';
-            if (S.estLigneParcours(x)) x.titre = S.intituleAvecNumeroParcours(x.titre, num.get(String(a.lienParcours).trim()));
-            return { ...x, ...S.statutLigneJournal(x, jour), app: S.statutCoteApprenant(x, jour) };
-        });
-        const eleves = lu.eleves
-            .map((e) => ({ ...e, nomv: txt(e.nomPrenom) || (txt(e.nom) + ' ' + txt(e.prenom)).trim() }))
-            .filter((e) => e.nomv);
-        // XEdu peut retenir plusieurs périodes à la fois, le téléphone une seule : la première du filtre.
-        base = { lu, classes: lu.classes, eleves, lignes, periodes: lu.periodes.slice(0, 1), jour };
+        base = G.construire(lu);
         etats();
     }
     const etats = () =>
@@ -246,9 +201,6 @@
         if (!l.some((x) => x.join() === k)) l.push(base.periodes); // la période du filtre, même sans travail
         return `<label for="per">Période</label><select id="per">${l.map((x) => `<option value="${x.join()}" ${x.join() === k ? 'selected' : ''}>${esc(nomPer(x))}</option>`).join('')}</select>`;
     };
-    // Ce que l'apprenant a encore à rendre : son état seul, même si une autre partie du travail attend le formateur.
-    const aRendre = (l) => S.filtreRapide(l.app.statut, 'apprenants'),
-        aMoi = (l) => S.filtreRapide(l.statut, 'formateur');
 
     // Une note peut être une formule (« (12+15)/2 ») : petit calculateur, sinon la valeur telle quelle.
     function calcul(v) {
@@ -337,7 +289,7 @@
             .map(([k, f]) => `<button data-f="${k}" aria-pressed="${k === filtre}">${f[0]} ${deClasse().filter(f[1]).length}</button>`)
             .join(
                 '',
-            )}</div><label for="ch">Chercher un nom</label><input id="ch" type="search" autocomplete="off" value="${esc(cherche)}">${R.aEnregistrer() ? '<p class="info">Pour écrire des remarques d’ici : enregistrez ce fichier une fois dans XEdu, puis « Mon fichier », « Actualiser ».</p>' : ''}<div id="rg">${rangees()}</div>`;
+            )}</div><label for="ch">Chercher un nom</label><input id="ch" type="search" autocomplete="off" value="${esc(cherche)}">${R.aEnregistrer() ? '<p class="info">Pour écrire des remarques, ce téléphone doit relire votre fichier. Si ce message reste, enregistrez d’abord le fichier dans XEdu.</p><div class="act"><button data-relire="1">Relire mon fichier</button></div>' : ''}<div id="rg">${rangees()}</div>`;
     const enSus = (l) => {
         const n = (k) => +(new RegExp(k + ':(\\d+)').exec(l.enSuspens || '') || [])[1] || 0;
         return [
@@ -571,19 +523,14 @@
     // ── Le tour de la classe sur une activité hors parcours : ouvert depuis « Correction », qui en montre la liste.
     // Une remarque dans « Suivi des évaluations », rien d'autre : ni note, ni appréciation. On ajoute ; ce qui est déjà écrit
     // se corrige dans XEdu.
-    const HORS = 'suiviEvaluations';
     const deLActivite = (l) => String(l.idActivite) === act && !S.estLigneParcours(l);
     const ligneDe = (e) =>
         siennes(e)
             .filter(deLActivite)
             .sort((a, b) => String(b.dateDiffusion || '').localeCompare(String(a.dateDiffusion || '')))[0];
     const deActivite = () => deClasse().filter(ligneDe);
-    // Le texte porte-t-il la date du jour ? « 27/12 », « 27/12/2026 », pas « 27/12/2025 ».
-    const duJour = (texte) => {
-        const [j, m, a] = jma(base.jour).split('/');
-        return new RegExp(`(^|\\D)${j}/${m}(?!/(?!${a}|${a.slice(2)}(?!\\d))|\\d)`).test(txt(texte));
-    };
-    const envoyeeCeJour = (r) => r.champ === HORS && r.etat !== 'refus' && new Date(r.le).toLocaleDateString('sv') === base.jour.slice(0, 10);
+    const duJour = (texte) => G.duJour(texte, base.jour),
+        envoyeeCeJour = (r) => G.envoyeeLe(r, base.jour);
     const lignesEcrites = (l) =>
         txt(l[HORS])
             .replace(/🔗/g, '')
@@ -593,37 +540,8 @@
     const deSaMain = (e) => R.liste(e.id).filter((r) => r.idActivite === act);
     const faitCeJour = (e) => duJour(ligneDe(e)[HORS]) || deSaMain(e).some(envoyeeCeJour);
 
-    /** Pour « Correction » : les activités hors parcours du fichier, par classe, et où en est le tour du jour. */
-    function publier() {
-        if (!base || !base.lu.idDocument) return;
-        const classeDe = new Map(base.eleves.map((e) => [String(e.id), String(e.idClasse)])),
-            noms = new Map(base.classes.map((c) => [String(c.idClasse), txt(c.classe)])),
-            ici = new Set(R.liste().filter(envoyeeCeJour).map((r) => r.idEleve + '|' + r.idActivite)),
-            m = new Map();
-        for (const l of base.lignes) {
-            const e = String(l.idEleve),
-                c = classeDe.get(e),
-                a = String(l.idActivite);
-            if (!noms.has(c) || Number(l.masque) || S.estLigneParcours(l) || !P.retenue(l.periode, base.periodes)) continue;
-            const x = m.get(c + '|' + a) || { cl: c, act: a, titre: l.titre, classe: noms.get(c), eleves: new Set(), faits: new Set(), finie: true, le: '' };
-            m.set(c + '|' + a, x);
-            x.eleves.add(e);
-            if (duJour(l[HORS]) || ici.has(e + '|' + a)) x.faits.add(e);
-            if (aRendre(l) || aMoi(l) || Number(l.listeActivites_nonSuivi)) x.finie = false;
-            if (String(l.dateDiffusion || '') > x.le) x.le = String(l.dateDiffusion);
-        }
-        // La dernière utilisée de chaque classe d'abord, puis celles en cours ou « non suivies », les plus récentes devant.
-        const rang = (x) => {
-            const i = R.recents(x.cl).indexOf(x.act);
-            return i >= 0 ? i : x.finie ? 200 : 100;
-        };
-        const activites = [...m.values()]
-            .sort((a, b) => rang(a) - rang(b) || b.le.localeCompare(a.le) || a.titre.localeCompare(b.titre, 'fr') || a.classe.localeCompare(b.classe, 'fr'))
-            .map((x) => ({ cl: x.cl, act: x.act, titre: x.titre, classe: x.classe, n: x.eleves.size, faits: x.faits.size, finie: rang(x) === 200 }));
-        try {
-            localStorage.setItem(CLE_HORS, JSON.stringify({ idDocument: base.lu.idDocument, jour: base.jour.slice(0, 10), ecrire: R.disponible(), activites }));
-        } catch {}
-    }
+    /** La liste que montre « Correction ». */
+    const publier = () => base && base.lu.idDocument && G.publier(base, { liste: R.liste(), recents: R.recents, ecrire: R.disponible() });
 
     /** Les élèves qui l'ont, leur dernière remarque, et une coche pour ceux qui en ont reçu une aujourd'hui. */
     function tour() {
@@ -659,7 +577,7 @@
             deja = lignesEcrites(ligneDe(e)),
             dernier = !voisin(1);
         return `${barre(e)}<div id="corps"><h3>Déjà écrit <small>Lecture seule</small></h3><div class="lu">${deja.length ? esc(deja.join('\n')) : '<span class="s">Rien pour le moment.</span>'}</div><p class="s">${base.lu.enregistre ? 'Lu dans votre' : 'Votre'} fichier, ${esc(quand())}.</p><div id="rq">${envoyeesIci(e)}</div>
-  ${!R.disponible() ? '<p class="info">Pour écrire des remarques d’ici : enregistrez ce fichier une fois dans XEdu, puis « Apprenants », « Mon fichier », « Actualiser ».</p>' : `<label for="ht">Ajouter une remarque</label><textarea id="ht" maxlength="500">${esc(brouillons[cleBrouillon()] || '')}</textarea><div class="ch" role="group" aria-label="Phrases déjà employées">${phrases(act, HORS)
+  ${!R.disponible() ? '<p class="info">Pour écrire des remarques, ce téléphone doit relire votre fichier. Si ce message reste, enregistrez d’abord le fichier dans XEdu.</p><div class="act"><button data-relire="1">Relire mon fichier</button></div>' : `<label for="ht">Ajouter une remarque</label><textarea id="ht" maxlength="500">${esc(brouillons[cleBrouillon()] || '')}</textarea><div class="ch" role="group" aria-label="Phrases déjà employées">${phrases(act, HORS)
       .map((p) => `<button type="button" data-hp="${esc(p)}">${esc(p)}</button>`)
       .join('')}</div><p class="s">La date s’ajoute seule.</p><p id="he" class="err" role="alert"></p><div class="envoi"><button type="button" class="blanc" data-h="ici">Envoyer</button><button type="button" data-h="${dernier ? 'fin' : 'suivant'}">${dernier ? 'Envoyer et terminer' : 'Envoyer et suivant'}</button></div>`}</div>`;
     }
@@ -978,8 +896,8 @@
         history.replaceState(null, '');
         try {
             localStorage.removeItem(CLE_RESUME);
-            localStorage.removeItem(CLE_HORS);
-            await garder((s) => s.clear(), 'readwrite');
+            localStorage.removeItem(G.CLE_HORS);
+            await G.toutEffacer();
             if (dlg.open) dlg.close();
             rendre();
         } catch {
@@ -1064,7 +982,8 @@
         const b = e.target.closest('button');
         if (!b || !base) return;
         const d = b.dataset;
-        if (d.m) message(d.m);
+        if (d.relire) fenetre();
+        else if (d.m) message(d.m);
         else if (d.q) remarque(d.q);
         else if (d.qm) {
             const r = R.liste(el).find((x) => x.id === d.qm);
@@ -1199,5 +1118,10 @@
             history.replaceState({ cl, el, act }, '');
         }
         rendre();
+        // « Relire mon fichier », depuis « Correction »
+        if (location.hash === '#fichier') {
+            history.replaceState(history.state, '', location.pathname + location.search);
+            if (base) fenetre();
+        }
     })();
 })();

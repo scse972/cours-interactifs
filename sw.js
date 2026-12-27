@@ -86,6 +86,7 @@ const COQUILLE_LEGERE = [
     'src/js/atelier/remarquesClasse.js',
     'src/js/atelier/mesApprenants.js',
     'src/js/atelier/reglesSuivi.js',
+    'src/js/atelier/lectureSuivi.js',
     'storage/config.json',
     'storage/provider.xedu.js',
     // Les trois providers : config.json choisit au runtime, et deploySite() (XSpro)

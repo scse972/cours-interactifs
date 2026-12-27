@@ -32,7 +32,7 @@ const REGLE_HORS_CONSIGNE = 'texte(10)';
 const CLE_PHRASES = 'xedu_phrases_suivi';
 // « Par parcours » ou « Par apprenant » : le dernier choix de ce téléphone.
 const CLE_VUE = 'xedu_correction_vue';
-// Les activités hors parcours du fichier de la salle, relevées par « Apprenants » (mesApprenants.js, publier).
+// Les activités hors parcours du fichier de la salle, relevées par « Apprenants » ou, à défaut, d'ici (lectureSuivi.js).
 const CLE_HORS = 'xedu_hors_parcours_v1';
 
 // Une pastille par parcours ou activité : ses initiales, et une couleur qui ne change pas d'un jour à l'autre.
@@ -771,30 +771,57 @@ const SuiviAtelier = {
         } catch (_) { return null; }
     },
 
+    /** Pas de liste, ou celle d'un autre jour : la refaire d'après la lecture gardée par « Apprenants », une fois par page. */
+    async _releverHors() {
+        const lu = this._horsLu();
+        if (this._horsReleve || (lu && lu.jour === new Date().toLocaleDateString('sv'))) return;
+        this._horsReleve = 'en cours';
+        try {
+            for (const nom of ['reglesSuivi', 'lectureSuivi']) await new Promise((ok, non) => {
+                const s = document.createElement('script');
+                s.src = `${window.BASE || ''}/src/js/atelier/${nom}.js`;
+                s.onload = ok;
+                s.onerror = non;
+                document.head.append(s);
+            });
+            await window.LectureSuivi.relever(this.agent.salle);
+        } catch (e) { console.info('[hors parcours] lecture gardée non relue :', (e && e.message) || 'script absent'); }
+        this._horsReleve = 'faite';
+        this._liste ? this._dessinerListe() : this._dessinerHors();
+    },
+
     _dessinerHors(trouve = null) {
         const bloc = document.getElementById('hors'), zone = document.getElementById('hors-liste'), manque = document.getElementById('hors-manque');
         const adresse = !this._parcoursOuvert && this._vue !== 'apprenants' && this._hors();
         bloc.hidden = !adresse;
         if (!adresse) return;
-        const lu = this._horsLu(), pret = lu && lu.ecrire;
+        this._releverHors();
+        if (this._horsReleve === 'en cours') { bloc.hidden = true; return; }   // un instant : pas de message qui clignote
+        const lu = this._horsLu(), note = document.getElementById('hors-note');
+        note.textContent = '';
         zone.innerHTML = manque.textContent = document.getElementById('hors-nombre').textContent = '';
         zone.className = 'co-carte';
-        if (!pret || !lu.activites.length) {
+        const versApprenants = (ou, mot, ancre = '') => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'sa-bouton sa-bouton-secondaire';
+            b.textContent = mot;
+            b.addEventListener('click', () => { window.location.href = adresse + ancre; });
+            ou.append(b);
+        };
+        // La lecture gardée est d'avant les remarques : la liste se consulte, mais rien ne peut encore s'écrire.
+        if (lu && !lu.ecrire && !trouve) {
+            this._mot(note, 'Pour écrire des remarques, ce téléphone doit relire votre fichier. Si ce message reste, enregistrez d\'abord le fichier dans XEdu.');
+            versApprenants(note, 'Relire mon fichier', '#fichier');
+        }
+        if (!lu || !lu.activites.length) {
             if (trouve) { bloc.hidden = true; return; }
             zone.className = 'co-carte co-mot';
             const p = document.createElement('p');
-            p.textContent = pret ? 'Aucune activité hors parcours dans ce fichier, sur la période choisie.'
-                : lu ? 'Pour écrire des remarques d\'ici : enregistrez ce fichier une fois dans XEdu, puis « Apprenants », « Mon fichier », « Actualiser ».'
-                : 'Projet, participation, travail sur un autre site : ouvrez le fichier de cette salle dans « Apprenants », ses activités viendront ici.';
+            p.textContent = lu ? 'Aucune activité hors parcours dans ce fichier, sur la période choisie.'
+                : 'Projet, participation, travail sur un autre site : choisissez le fichier de cette salle, ses activités viendront ici.';
             zone.append(p);
-            if (!pret) {
-                const b = document.createElement('button');
-                b.type = 'button';
-                b.className = 'sa-bouton sa-bouton-secondaire';
-                b.textContent = 'Ouvrir « Apprenants »';
-                b.addEventListener('click', () => { window.location.href = adresse; });
-                zone.append(b);
-            }
+            if (!lu) versApprenants(zone, 'Choisir mon fichier');
             return;
         }
         const tout = !!this._toutVoir.hors, montrees = lu.activites.filter(x => (trouve ? trouve(x.titre) : tout || !x.finie));
