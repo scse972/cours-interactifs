@@ -12,17 +12,17 @@
     <link rel="manifest" href="../../mobile/manifest.webmanifest">
     <meta name="theme-color" content="#1b4f72">
     <link rel="apple-touch-icon" href="../../mobile/icones/apple-touch-icon-180.png">
+    <link rel="stylesheet" href="../assets/css/barreAppli.css">
     <style>
 :root{color-scheme:light;--bg:#fff;--ink:#14242f;--soft:#4f6070;--zone:#e6f0f7;--line:#cbdce8;--co:#1b4f72;--lk:#1b4f72;--moi:#6a34b0;--red:#b3261e;--or:#8f4a00;--ok:#1f6b2c}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;padding-bottom:32px}
 .w{max-width:720px;margin:auto;padding-inline:16px}
-header{background:var(--co);color:#fff;padding-block:14px}header .w{display:flex;gap:12px;align-items:center;justify-content:space-between}
-h1,h2,h3{line-height:1.15;margin:0;overflow-wrap:anywhere}h1{font-size:22px}header p{margin:3px 0 0;font-size:14px;color:#d6e8f5}
+h2,h3{line-height:1.15;margin:0;overflow-wrap:anywhere}
 h2{font-size:26px;margin:24px 0 4px}h3{font-size:18px;margin:24px 0 4px}
 button,input,select,textarea{font:inherit;color:inherit}
 button{min-height:44px;border:0;border-radius:8px;padding:8px 14px;background:var(--co);color:#fff;font-weight:600;cursor:pointer}
-button.alt{background:var(--zone);color:var(--lk)}header button{background:#fff;color:var(--co);flex:none}button:disabled{opacity:.55}
+button.alt{background:var(--zone);color:var(--lk)}button:disabled{opacity:.55}
 :focus-visible{outline:3px solid #e8a317;outline-offset:2px}
 input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:9px 12px;background:var(--bg)}
 label{display:block;font-weight:600;font-size:14px;margin:12px 0 4px}
@@ -35,29 +35,30 @@ p{margin:8px 0}.s{color:var(--soft);font-size:14px}
 .zone{background:var(--zone);border-radius:10px;padding:16px;margin:18px 0}.zone>:first-child{margin-top:0}.zone>:last-child{margin-bottom:0}
 .act{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
 .lien{background:none;color:var(--lk);padding-inline:0;font-weight:500;font-size:14px;text-decoration:underline;text-align:start}
-.ret{background:none;color:var(--lk);padding-inline:0;margin-top:10px}
 .ev{padding:12px 0;border-bottom:1px solid var(--line)}.ev div{display:flex;gap:12px;justify-content:space-between;align-items:baseline}.ev b{flex:none;font-size:20px}.ev b.et{display:inline-flex;gap:6px;align-items:center;font-size:15px;max-width:55%}.et svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ev p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 dialog{border:0;border-radius:14px;padding:20px;width:min(560px,calc(100vw - 24px));max-height:85vh;overflow:auto;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#06121aaa}dialog h2{margin-top:0}
 .ck{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:400;font-size:16px}.ck input{width:22px;min-height:22px;flex:none}textarea{min-height:260px;font-size:15px;line-height:1.45;resize:vertical}a.bt{display:inline-flex;align-items:center;min-height:44px;border-radius:8px;padding:8px 14px;background:var(--co);color:#fff;font-weight:600;text-decoration:none}.ev .ex{margin-top:8px;padding:8px 12px;border-inline-start:4px solid var(--moi);border-radius:6px;background:var(--zone);font-size:17px}.ex small{display:block;color:var(--soft);font-size:14px}.ev ul{margin:4px 0 0;padding-inline-start:20px}
 .row:has(+.cp){border-bottom:0;padding-bottom:0}.cp{margin:0;padding:8px 0 12px 48px;border-bottom:1px solid var(--line)}ul.cp{list-style:none}.cp li+li{margin-top:6px}.cp small{display:block;color:var(--soft);font-size:14px}
-.nav{position:sticky;top:0;z-index:2;display:flex;gap:8px;align-items:center;margin:10px -16px 0;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
+.nav{position:sticky;top:var(--ba-haut);z-index:2;display:flex;gap:8px;align-items:center;margin:0 -16px;padding:8px 16px;background:var(--bg);border-bottom:1px solid var(--line)}
 .nav button{background:var(--zone);color:var(--lk);min-height:48px}.nav .pas{flex:none;width:48px;padding:0;font-size:26px;line-height:1}.nav .qui{flex:1;font-weight:400;padding-block:4px}.nav .qui h2{margin:0;font-size:18px}.nav .qui small{display:block;font-size:14px;color:var(--soft)}
-main{overflow-x:clip}#bil{scroll-margin-top:80px}#corps{touch-action:pan-y pinch-zoom;min-height:60vh}
+main{overflow-x:clip}#bil{scroll-margin-top:calc(var(--ba-haut) + 80px)}#corps{touch-action:pan-y pinch-zoom;min-height:60vh}
 .pas-l{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:4px;margin-top:12px}.pa{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;background:none;color:var(--ink);font-weight:400;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
 .pa i{flex:none;display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--zone);color:var(--lk);font-style:normal;font-weight:600;font-size:16px}.pa[aria-current]{font-weight:700}.pa[aria-current] i{background:var(--co);color:#fff}
 .rr{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line)}.rr .row{border-bottom:0}.plus{flex:none;width:48px;min-height:48px;padding:0;background:var(--zone);color:var(--lk)}.plus svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
 .rq{padding:10px 0;border-bottom:1px solid var(--line)}.rq p{margin:0;white-space:pre-line;overflow-wrap:anywhere}.rq .lien{min-height:44px;margin-right:18px}#rt{min-height:88px}.choix{display:flex;gap:12px;align-items:center;justify-content:space-between}.choix strong{overflow-wrap:anywhere}.ph{max-height:34vh;overflow:auto}.ph button{text-align:start;overflow-wrap:anywhere}
 .err{color:var(--red)}[hidden]{display:none!important}
-header a{color:#fff;display:inline-flex;align-items:center;min-height:36px;text-decoration:none;font-size:15px}.info{background:var(--zone);border-radius:8px;padding:10px 12px}
+.info{background:var(--zone);border-radius:8px;padding:10px 12px}
     </style>
 </head>
 <body>
-<header><div class="w"><div><a href="appli.html">‹ XEdu</a><h1>Mes apprenants</h1><p id="src"></p></div><button id="fichier" type="button" hidden>Mon fichier</button></div></header>
+<header class="ba-haut"><button type="button" class="ba-retour" id="ba-retour" aria-label="Retour"></button><div><h1 id="ou">Mes apprenants</h1><p id="src"></p></div><button class="ba-action" id="fichier" type="button" hidden>Mon fichier</button></header>
 <main class="w" id="vue"><p>Ouverture…</p></main>
 <input id="fi" type="file" hidden aria-label="Fichier .xspro">
 <dialog id="dlg" aria-label="Fenêtre"></dialog>
+<nav class="ba-bas" id="ba-bas" data-page="apprenants" aria-label="Pages de l'appli" hidden></nav>
 <script src="../js/config.js"></script>
 <script src="../js/atelier/sessionAgent.js"></script>
+<script src="../js/atelier/barreAppli.js"></script>
 <script src="../js/atelier/reglesSuivi.js"></script>
 <script src="../js/atelier/remarquesClasse.js"></script>
 <script src="../js/atelier/mesApprenants.js"></script>

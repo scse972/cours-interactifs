@@ -54,6 +54,7 @@ const AppliXedu = (function () {
     }
 
     function afficher() {
+        if (window.BarreAppli) BarreAppli.dessiner();   // les onglets suivent les salles
         if (personnel) return afficherPersonnel();
         const zone = $('ax-salles');
         const toutes = SessionAgent.salles();

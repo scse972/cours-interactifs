@@ -323,7 +323,7 @@
             })
             .join('') || '<p>Aucun apprenant ici.</p>';
     const liste = () =>
-        `<button class="ret" data-r="c">‹ Mes classes</button><h2>${esc(txt(classe().classe))}</h2><div class="act"><button data-m="classe">Envoyer le reste à faire</button><button class="alt" data-k="1">Bilan pour le conseil</button></div>${choixPer()}<div class="ch" role="group" aria-label="Filtrer">${Object.entries(
+        `<div class="act"><button data-m="classe">Envoyer le reste à faire</button><button class="alt" data-k="1">Bilan pour le conseil</button></div>${choixPer()}<div class="ch" role="group" aria-label="Filtrer">${Object.entries(
             FI,
         )
             .map(([k, f]) => `<button data-f="${k}" aria-pressed="${k === filtre}">${f[0]} ${deClasse().filter(f[1]).length}</button>`)
@@ -434,7 +434,7 @@
             l = siennes(e).sort(parLimite),
             m = l.filter(aMoi),
             x = l.filter(aRendre);
-        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p><div id="rq">${remarques(e)}</div>
+        return `${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p><div id="rq">${remarques(e)}</div>
   <h3>À rendre par l’apprenant</h3>${x.map((k) => travail(k, k.app.cleIcone) + detail(k)).join('') || '<p class="s">Rien.</p>'}${x.length ? '<div class="act"><button data-m="eleve">Envoyer le reste à faire</button></div>' : ''}
   <h3>À faire par moi</h3>${Number(e.aEvaluer) ? `<div class="row">${ic(IT.TravailAEvaluer)}<span><strong>Marqué « à évaluer » dans la liste</strong></span></div>` : ''}${m.map((k) => travail(k, k.cleIcone, enSus(k))).join('') || (Number(e.aEvaluer) ? '' : '<p class="s">Rien.</p>')}
   <h3 id="bil">Bilan des évaluations</h3>${!bilan ? `<div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}</div>`;
@@ -594,7 +594,7 @@
     };
     function ecranConseil() {
         const e = base.eleves.find((x) => String(x.id) === el);
-        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">Bilan des évaluations</p>${choixPer()}${bilanDe(e)}</div>`;
+        return `${barre(e)}<div id="corps"><p class="s">Bilan des évaluations</p>${choixPer()}${bilanDe(e)}</div>`;
     }
 
     // ── Le message « reste à faire » : les textes des courriels de XEdu, prêts à envoyer. La page n'envoie rien elle-même.
@@ -885,6 +885,9 @@
     function rendre() {
         $('#src').textContent = base ? base.lu.nom + ' · ' + quand() : '';
         $('#fichier').hidden = !base;
+        // Où l'on est, et « ‹ » : l'écran parent est toujours l'entrée précédente de l'historique (barreAppli.js).
+        $('#ou').textContent = base && cl && classe() ? txt(classe().classe) : 'Mes apprenants';
+        window.BarreAppli.retour(base && cl ? () => history.back() : null, { parHistorique: false });
         vue.innerHTML = !base
             ? accueil()
             : (avis ? `<p class="info or" role="status">${esc(avis)}</p>` : '') +
@@ -911,8 +914,6 @@
         rendre();
         haut();
     });
-    // Le lien « ‹ » mène à l'écran parent, qui est toujours l'entrée précédente de l'historique.
-    const remonter = () => history.back();
     $('#fichier').onclick = fenetre;
     $('#fi').onchange = async (e) => {
         const f = e.target.files[0];
@@ -952,7 +953,6 @@
             cherche = '';
             aller({ cl: d.c });
         } else if (d.e) aller({ cl, el: d.e });
-        else if (d.r) remonter();
     });
     // Glisser vers la gauche : le suivant ; vers la droite : le précédent. Franc et horizontal seulement ; rien depuis le bord
     // de l'écran (le geste Retour du téléphone), à deux doigts, sur une page agrandie ou dans un champ.

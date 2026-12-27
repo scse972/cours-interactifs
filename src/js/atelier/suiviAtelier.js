@@ -80,7 +80,6 @@ const SuiviAtelier = {
             return;
         }
         await this._chargerIdentite();
-        this._lienCopiesPapier();
 
         if (!this.slug) return this._parcours();
         this._ecran('code');
@@ -98,9 +97,6 @@ const SuiviAtelier = {
         document.getElementById('form-code-direct').addEventListener('submit', (e) => {
             e.preventDefault();
             this._chercherCodeDirect();
-        });
-        document.getElementById('btn-changer-parcours').addEventListener('click', () => {
-            this._allerParcours('');
         });
         document.getElementById('lien-repli').addEventListener('click', () => this._repli());
         document.getElementById('form-eval').addEventListener('submit', (e) => {
@@ -125,39 +121,14 @@ const SuiviAtelier = {
             document.getElementById(`btn-${appreciation.ids}`)
                 .addEventListener('click', () => this._enregistrerAppreciationChapitre(appreciation));
         });
-        document.querySelectorAll('[data-retour-code]').forEach(bouton => {
-            bouton.addEventListener('click', () => this._ecran('code'));
-        });
+        document.getElementById('btn-ar-termine').addEventListener('click', () => this._quitterQuestion());
         document.getElementById('btn-deconnexion').addEventListener('click', async () => {
-            if (this.agent) { window.location.href = 'appli.html'; return; }
             sessionStorage.removeItem('teacher_authenticated');
             if (window._storageBackend === 'xedu' && window._storageProvider && window._storageProvider.sortir) {
                 await window._storageProvider.sortir();
             }
             window.location.reload();
         });
-    },
-
-    /**
-     * La seconde entrée de l'appli du téléphone, « Copies papier » (copiesPapier.html) : seulement sur un serveur
-     * XEdu, où les photos des copies partent au serveur et entrent dans « Copies à corriger » du fichier XEdu.
-     */
-    async _lienCopiesPapier() {
-        try { await storage.init(); } catch (_) { return; }
-        if (window._storageBackend !== 'xedu' || document.getElementById('btn-copies-papier')) return;
-        if (this.agent && !SessionAgent.aLeGeste(this.agent, 'copies')) return;
-        const quitter = document.getElementById('btn-deconnexion');
-        if (!quitter || !quitter.parentElement) return;
-        const bouton = document.createElement('button');
-        bouton.type = 'button';
-        bouton.id = 'btn-copies-papier';
-        bouton.textContent = '📄 Copies papier';
-        bouton.addEventListener('click', () => {
-            window.location.href = this.agent
-                ? SessionAgent.adressePage('copiesPapier.html', this.agent.api, this.agent.salle)
-                : 'copiesPapier.html';
-        });
-        quitter.parentElement.insertBefore(bouton, quitter);
     },
 
     // ------------------------------------------------------------------------
@@ -192,10 +163,7 @@ const SuiviAtelier = {
         try { await storage.init(); } catch (_) { /* hors ligne : les lectures le diront */ }
         this.formateur = agent.nom || 'Téléphone';
         document.getElementById('nom-formateur').textContent = `${this.formateur} · ${agent.nomSalle || ''}`;
-        document.getElementById('nom-parcours').textContent = this.slug ? await this._libelleParcours(this.slug) : '—';
-        const quitter = document.getElementById('btn-deconnexion');
-        if (quitter) quitter.textContent = '↩ Salles';
-        this._lienCopiesPapier();
+        document.getElementById('nom-parcours').textContent = this.slug ? await this._libelleParcours(this.slug) : '';
 
         // Un QR lu dans une autre salle de ce téléphone : la page a été rouverte sur la bonne salle avec sa charge.
         const charge = p.get('charge');
@@ -207,6 +175,7 @@ const SuiviAtelier = {
             return true;
         }
         if (p.get('scan') === '1' || !SessionAgent.aLeGeste(agent, 'atelier')) {
+            this._scanDAbord = true;
             this._scan();
             return true;
         }
@@ -271,19 +240,17 @@ const SuiviAtelier = {
 
     /**
      * L'état du bouton de la correction (08/12/2026, demande de l'utilisateur) : une fois enregistrée ou proposée, le
-     * bouton dit « ✓ Corrigé » / « ✓ Proposé à XEdu », grisé, et « ← Annuler » devient « ← Retour » ; dès que les
-     * points ou l'appréciation changent, « Enregistrer la correction » (ou « Proposer ») et « ← Annuler » reviennent.
+     * bouton dit « ✓ Corrigé » / « ✓ Proposé à XEdu », grisé ; dès que les
+     * points ou l'appréciation changent, « Enregistrer la correction » (ou « Proposer ») revient.
      */
     _etatEnregistre(fait) {
         const bouton = document.getElementById('btn-direct');
-        const quitter = document.getElementById('lien-quitter-eval');
         if (this.contexte) this.contexte.enregistre = fait;
         if (bouton.dataset.libelle === undefined) bouton.dataset.libelle = bouton.textContent;
         const proposer = !!(this.contexte && this.contexte.proposer);
         bouton.disabled = fait;
         bouton.textContent = fait ? (proposer ? '✓ Proposé à XEdu' : '✓ Corrigé')
                                   : (proposer ? '📤 Proposer à XEdu' : bouton.dataset.libelle);
-        if (quitter) quitter.textContent = fait ? '← Retour' : '← Annuler';
         if (!this._suiviModification) {
             this._suiviModification = true;
             const rouvrir = () => {
@@ -310,7 +277,7 @@ const SuiviAtelier = {
             sessionStorage.setItem('teacher_role', 'formateur');
             sessionStorage.setItem('teacher_name', moi.login || 'Formateur');
             await this._chargerIdentite();
-            this._lienCopiesPapier();
+            if (window.BarreAppli) BarreAppli.sessionSansSalle();   // les onglets : « Copies » existe sur un serveur XEdu
             if (!this.slug) this._parcours(); else this._ecran('code');
             return true;
         }
@@ -321,10 +288,13 @@ const SuiviAtelier = {
 
     /** Affiche un seul écran à la fois — l'outil est une suite de gestes, pas un menu. */
     _ecran(nom) {
+        const avant = document.querySelector('.ecran:not([hidden])')?.dataset.ecran;
         document.querySelectorAll('.ecran').forEach(bloc => {
             bloc.hidden = bloc.dataset.ecran !== nom;
         });
         document.getElementById('barre-formateur').hidden = (nom === 'acces');
+        document.getElementById('btn-deconnexion').hidden = (nom === 'acces') || !!this.agent;
+        this._poserRetour(nom, avant);
         if (nom === 'code') {
             const champ = document.getElementById('champ-code');
             champ.value = '';
@@ -339,6 +309,25 @@ const SuiviAtelier = {
         // allumée dans une salle de classe est un problème en soi.
         if (nom !== 'scan') this._couperCamera();
     },
+
+    /**
+     * Où mène « ‹ » (barreAppli.js) : toujours à l'écran d'où l'on vient. D'une question, on revient donc à la caméra, à
+     * la liste ou au code qui l'a ouverte. Le premier écran de la page n'en a pas : « ‹ » y mène à l'accueil.
+     */
+    _poserRetour(nom, avant) {
+        const auCode = () => { if (this.slug) this._ecran('code'); else this._parcours(); };
+        if (nom === 'eval' && avant !== 'eval' && avant !== 'ar') {
+            const liste = this._listeOuverte;
+            this._quitterQuestion = avant === 'scan' ? () => this._scan() : (avant === 'repli' && liste) ? liste : auCode;
+        }
+        if (!window.BarreAppli) return;
+        if (nom === 'code') return BarreAppli.retour(() => window.location.replace(this._adresseParcours('')), { parHistorique: false });
+        if (nom === 'scan') return BarreAppli.retour(this._scanDAbord ? null : auCode);
+        if (nom === 'eval' || nom === 'ar') return BarreAppli.retour(() => this._quitterQuestion());
+        if (nom !== 'repli') BarreAppli.retour(null);   // « repli » : chaque niveau pose le sien (_niveau)
+    },
+
+    _quitterQuestion() { this._ecran('code'); },
 
     /**
      * Zone de message de l'écran ACTUELLEMENT visible.
@@ -452,7 +441,7 @@ const SuiviAtelier = {
      */
     async _chargerIdentite() {
         if (this.agent) {
-            document.getElementById('nom-parcours').textContent = this.slug ? await this._libelleParcours(this.slug) : '—';
+            document.getElementById('nom-parcours').textContent = this.slug ? await this._libelleParcours(this.slug) : '';
             return;
         }
         let nom = sessionStorage.getItem('teacher_name');
@@ -462,7 +451,7 @@ const SuiviAtelier = {
         this.formateur = nom || 'Formateur';
         document.getElementById('nom-formateur').textContent = this.formateur;
         document.getElementById('nom-parcours').textContent =
-            this.slug ? await this._libelleParcours(this.slug) : '—';
+            this.slug ? await this._libelleParcours(this.slug) : '';
     },
 
     /**
@@ -743,14 +732,13 @@ const SuiviAtelier = {
     // Les trois niveaux réutilisent le même conteneur : la page reste « un seul écran à
     // la fois », un niveau remplaçant le précédent plutôt que de s'empiler.
 
-    _niveau(titre, fil, retour) {
+    _niveau(titre, fil, retour, ici) {
+        this._listeOuverte = ici;   // une question ouverte d'ici y revient
         document.getElementById('repli-titre').textContent = titre;
         const filAriane = document.getElementById('repli-fil');
         filAriane.textContent = fil || '';
         filAriane.hidden = !fil;
-        const lien = document.getElementById('repli-retour');
-        lien.hidden = !retour;
-        lien.onclick = retour || null;
+        if (window.BarreAppli) BarreAppli.retour(retour);
         return document.getElementById('liste-apprenants');
     },
 
@@ -779,7 +767,7 @@ const SuiviAtelier = {
     /** Niveau 1 — les apprenants du parcours. */
     async _repli() {
         this._ecran('repli');
-        const liste = this._niveau('Choisir un apprenant', '', null);
+        const liste = this._niveau('Choisir un apprenant', '', () => this._ecran('code'), () => this._repli());
         liste.innerHTML = '<p>Chargement…</p>';
 
         const inscrits = (await storage.get(`${this.slug}:teacher:users_list`) || [])
@@ -812,7 +800,8 @@ const SuiviAtelier = {
      */
     async _repliChapitres(apprenant) {
         const nom = apprenant.name || apprenant.id;
-        const liste = this._niveau('Choisir un chapitre', nom, () => this._repli());
+        this._ecran('repli');
+        const liste = this._niveau('Choisir un chapitre', nom, () => this._repli(), () => this._repliChapitres(apprenant));
         liste.innerHTML = '<p>Chargement…</p>';
 
         const attentes = await this._attentes(apprenant.id);
@@ -853,9 +842,11 @@ const SuiviAtelier = {
     /** Niveau 3 — les questions du chapitre, avec l'état de chacune. */
     async _repliQuestions(apprenant, chapitre) {
         const nom = apprenant.name || apprenant.id;
+        this._ecran('repli');
         const liste = this._niveau('Choisir une question',
                                    `${nom} · ${chapitre.title || chapitre.id}`,
-                                   () => this._repliChapitres(apprenant));
+                                   () => this._repliChapitres(apprenant),
+                                   () => this._repliQuestions(apprenant, chapitre));
         liste.innerHTML = '<p>Chargement…</p>';
 
         const progression = await storage.get(this._cleProgression(apprenant.id));

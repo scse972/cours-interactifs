@@ -27,6 +27,7 @@
     <script>window._ELECTRON_DEPTH = 2;</script>
     <script src="../../src/js/config.js"></script>
     <link rel="stylesheet" href="../../src/assets/css/style.css">
+    <link rel="stylesheet" href="../../src/assets/css/barreAppli.css">
     <script src="../../src/js/parcours.js"></script>
     <script src="../../src/js/storage.js"></script>
     <script src="../../src/js/atelier/atelierCodes.js"></script>
@@ -46,16 +47,10 @@
     <script src="../../src/js/atelier/suiviAtelier.js"></script>
     <style>
         /* Outil conçu pour un téléphone tenu à une main, en atelier :
-           cibles larges, un seul écran à la fois, aucune navigation. */
+           cibles larges, un seul écran à la fois. La navigation est celle de toute l'appli : barreAppli.js. */
         body { background: #eef4f8; margin: 0; padding: 0; }
         .sa-page { max-width: 560px; margin: 0 auto; padding: 0.75rem; }
-        .sa-titre { display: flex; align-items: center; gap: 0.5rem; font-size: 1.15rem;
-                    font-weight: 700; color: #1b4f72; margin: 0.5rem 0 1rem 0; }
-        .sa-barre { display: flex; justify-content: space-between; align-items: center;
-                    gap: 0.5rem; background: #1b4f72; color: white; border-radius: 8px;
-                    padding: 0.5rem 0.75rem; font-size: 0.8rem; margin-bottom: 0.75rem; }
-        .sa-barre button { background: rgba(255,255,255,0.15); color: white; border: none;
-                           border-radius: 6px; padding: 0.3rem 0.6rem; font-size: 0.75rem; cursor: pointer; }
+        #nom-parcours:not(:empty)::before { content: ' · '; }
         .sa-carte { background: white; border-radius: 10px; padding: 1rem;
                     box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 0.75rem; }
         .sa-carte h2 { font-size: 1rem; margin: 0 0 0.75rem 0; color: #1b4f72; }
@@ -109,23 +104,15 @@
     </style>
 </head>
 <body>
+<header class="ba-haut"><button type="button" class="ba-retour" id="ba-retour" aria-label="Retour"></button>
+    <div><h1>Correction en salle</h1>
+        <p id="barre-formateur" hidden><span id="nom-formateur">—</span><span id="nom-parcours"></span></p></div>
+    <!-- Fiche « applicationTelephone » de aide.js : installation, scan, hors-ligne. -->
+    <button type="button" class="ba-action" data-aide="applicationTelephone" title="Installer et utiliser en salle"
+            aria-label="Installer et utiliser en salle">?</button>
+    <button type="button" class="ba-action" id="btn-deconnexion" hidden>Quitter</button>
+</header>
 <div class="sa-page">
-
-    <div class="sa-titre">
-        ✍️ Correction en salle
-        <!-- Fiche « applicationTelephone » de aide.js : installation, scan, hors-ligne. -->
-        <button type="button" class="aide-icone" data-aide="applicationTelephone"
-                style="margin-left:auto;"
-                title="Installer et utiliser en salle"
-                aria-label="Installer et utiliser en salle">?</button>
-    </div>
-
-    <div class="sa-barre" id="barre-formateur" hidden>
-        <span>👤 <strong id="nom-formateur">—</strong> · 📚 <span id="nom-parcours">—</span>
-            <button type="button" id="btn-changer-parcours" title="Changer de parcours">🔄</button>
-        </span>
-        <button type="button" id="btn-deconnexion">Quitter</button>
-    </div>
 
     <!-- ── Accès ───────────────────────────────────────────────────────────── -->
     <section class="ecran sa-carte" data-ecran="acces">
@@ -152,7 +139,7 @@
             <div class="sa-message" id="msg-code-direct"></div>
         </form>
 
-        <button type="button" class="sa-lien lien-scan">📷 Scanner le QRCode d'une question</button>
+        <button type="button" class="sa-bouton sa-bouton-secondaire lien-scan">📷 Scanner le QRCode d'une question</button>
 
         <div class="sa-sous-titre">Ou choisir un parcours</div>
         <div id="liste-parcours"></div>
@@ -168,10 +155,8 @@
             <button type="submit" class="sa-bouton">Ouvrir la consigne</button>
             <div class="sa-message" id="msg-code"></div>
         </form>
-        <button type="button" class="sa-lien lien-scan">📷 Scanner le QRCode d'une question</button>
-        <button type="button" class="sa-lien" id="lien-repli">
-            Pas de code — choisir dans la liste des apprenants
-        </button>
+        <button type="button" class="sa-bouton sa-bouton-secondaire lien-scan">📷 Scanner le QRCode d'une question</button>
+        <button type="button" class="sa-bouton sa-bouton-secondaire" id="lien-repli">👥 Choisir dans la liste des apprenants</button>
     </section>
 
     <!-- ── Scan d'un QRCode de question ─────────────────────────────────────── -->
@@ -195,7 +180,6 @@
             <button type="submit" class="sa-bouton">Ouvrir la question</button>
             <div class="sa-message" id="msg-scan"></div>
         </form>
-        <button type="button" class="sa-lien" data-retour-code>← Revenir au code</button>
     </section>
 
     <!-- ── Repli : liste des apprenants ─────────────────────────────────────── -->
@@ -207,8 +191,6 @@
         <div class="sa-sous-titre" id="repli-fil" hidden></div>
         <div id="liste-apprenants"></div>
         <div class="sa-message" id="msg-repli"></div>
-        <button type="button" class="sa-lien" id="repli-retour" hidden>← Revenir</button>
-        <button type="button" class="sa-lien" data-retour-code>← Revenir au code</button>
     </section>
 
     <!-- ── Évaluation ───────────────────────────────────────────────────────── -->
@@ -265,7 +247,6 @@
                 <div class="sa-message" id="msg-eval"></div>
             </form>
             <div id="eval-autres" hidden></div>
-            <button type="button" class="sa-lien" id="lien-quitter-eval" data-retour-code>← Annuler</button>
         </div>
 
         <!-- Les deux appréciations de l'activité, au niveau chapitre : elles doivent pouvoir
@@ -310,12 +291,14 @@
             Correction enregistrée. Dictez cet AR : sa saisie par l'apprenant confirme la
             validation. Il peut aussi le recopier sur son carnet.
         </p>
-        <button type="button" class="sa-bouton" data-retour-code>Terminé</button>
+        <button type="button" class="sa-bouton" id="btn-ar-termine">Terminé</button>
         <div id="ar-autres" hidden></div>
     </section>
 
 </div>
+<nav class="ba-bas" id="ba-bas" data-page="correction" aria-label="Pages de l'appli" hidden></nav>
 
+<script src="../../src/js/atelier/barreAppli.js"></script>
 <script>
     // Enregistrement du service worker — voir /sw.js, et mobile/CLAUDE.md.
     //

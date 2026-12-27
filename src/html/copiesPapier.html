@@ -21,6 +21,7 @@
     <script>window._ELECTRON_DEPTH = 2;</script>
     <script src="../../src/js/config.js"></script>
     <link rel="stylesheet" href="../../src/assets/css/style.css">
+    <link rel="stylesheet" href="../../src/assets/css/barreAppli.css">
     <script src="../../src/js/parcours.js"></script>
     <script src="../../src/js/storage.js"></script>
     <script src="../../src/js/core/signesCombines.js"></script>
@@ -30,11 +31,6 @@
     <style>
         body { background: #eef4f8; margin: 0; padding: 0; }
         .cp-page { max-width: 560px; margin: 0 auto; padding: 0.75rem; }
-        .cp-titre { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; font-size: 1.15rem;
-                    font-weight: 700; color: #1b4f72; margin: 0.5rem 0 1rem 0; }
-        .cp-titre a { font-size: 0.8rem; font-weight: 600; color: #1b4f72; }
-        .cp-barre { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; background: #1b4f72;
-                    color: white; border-radius: 8px; padding: 0.5rem 0.75rem; font-size: 0.8rem; margin-bottom: 0.75rem; }
         .cp-carte { background: white; border-radius: 10px; padding: 1rem; box-shadow: 0 2px 6px rgba(0,0,0,0.08); margin-bottom: 0.75rem; }
         .cp-carte h2 { font-size: 1rem; margin: 0 0 0.75rem 0; color: #1b4f72; }
         .cp-label { display: block; font-size: 0.85rem; font-weight: 600; color: #34495e; margin: 0.5rem 0 0.3rem 0; }
@@ -77,10 +73,8 @@
     </style>
 </head>
 <body>
+    <header class="ba-haut"><button type="button" class="ba-retour" id="ba-retour" aria-label="Retour"></button><div><h1>Copies papier</h1><p><span id="cp-formateur">…</span> <span id="cp-reseau"></span></p></div></header>
     <div class="cp-page">
-        <div class="cp-titre"><span>📄 Copies papier</span><a href="suiviAtelier.html">✍️ Correction en salle</a></div>
-        <div class="cp-barre"><span id="cp-formateur">…</span><span id="cp-reseau"></span></div>
-
         <div class="cp-carte" id="cp-indisponible" hidden>
             <p id="cp-indisponible-texte"></p>
         </div>
@@ -119,6 +113,8 @@
             <ul class="cp-liste" id="cp-liste"></ul>
         </div>
     </div>
+<nav class="ba-bas" id="ba-bas" data-page="copies" aria-label="Pages de l'appli" hidden></nav>
+<script src="../../src/js/atelier/barreAppli.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', () => CopiesPapier.init());
 </script>
