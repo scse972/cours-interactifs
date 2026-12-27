@@ -61,6 +61,7 @@ const AppliXedu = (function () {
         const saSalle = lu && lu.idDocument ? toutes.find((x) => x.salle.idSalle === lu.idDocument) : null;
         $('ax-suivi').innerHTML = saSalle ? '' : `<div class="ax-carte"><h2>${echapper(lu ? lu.nom : 'Mon suivi')}</h2>${boutonSuivi(lu)}</div>`;
         // « Rejoindre une salle » : dépliée sans salle, repliée (« Rejoindre une autre salle ») dès qu'il y en a une.
+        $('ax-rejoindre').hidden = false;
         $('ax-rejoindre').open = !toutes.length;
         $('ax-rejoindre-titre').textContent = toutes.length ? '＋ Rejoindre une autre salle' : 'Rejoindre une salle';
         if (!toutes.length) {
@@ -160,6 +161,9 @@ const AppliXedu = (function () {
     async function init() {
         $('ax-form-code').addEventListener('submit', (e) => { e.preventDefault(); rejoindre($('ax-code').value); $('ax-code').value = ''; });
         installation();
+        // Savoir de quel site il s'agit passe par le réseau. Un téléphone qui a une salle montre l'accueil sans l'attendre : le
+        // formulaire « Rejoindre une salle » paraissait un instant à sa place.
+        if (SessionAgent.salles().length) afficher();
         personnel = await SessionAgent.sitePersonnel();
         afficher();
         if (personnel) return;

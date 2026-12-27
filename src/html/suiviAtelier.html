@@ -28,6 +28,7 @@
     <script src="../../src/js/config.js"></script>
     <link rel="stylesheet" href="../../src/assets/css/style.css">
     <link rel="stylesheet" href="../../src/assets/css/barreAppli.css">
+    <link rel="expect" href="#ba-pret" blocking="render">   <!-- rien ne se montre avant la barre et ses onglets -->
     <script src="../../src/js/parcours.js"></script>
     <script src="../../src/js/storage.js"></script>
     <script src="../../src/js/atelier/atelierCodes.js"></script>
@@ -158,7 +159,9 @@
 <div class="sa-page">
 
     <!-- ── Accès ───────────────────────────────────────────────────────────── -->
-    <section class="ecran sa-carte" data-ecran="acces">
+    <!-- Caché au départ : la page ne sait pas encore si elle doit le demander. Le téléphone d'une salle ne le voit jamais. -->
+    <section class="ecran sa-carte" data-ecran="attente"><p>Ouverture…</p></section>
+    <section class="ecran sa-carte" data-ecran="acces" hidden>
         <h2>Accès formateur</h2>
         <p style="font-size:0.9rem;color:#555;margin:0;">
             Cet outil attribue des points aux apprenants : il demande le mot de passe formateur.
@@ -345,6 +348,7 @@
 <nav class="ba-bas" id="ba-bas" data-page="correction" aria-label="Pages de l'appli" hidden></nav>
 
 <script src="../../src/js/atelier/barreAppli.js"></script>
+<span id="ba-pret" hidden></span>
 <script>
     // Enregistrement du service worker — voir /sw.js, et mobile/CLAUDE.md.
     //

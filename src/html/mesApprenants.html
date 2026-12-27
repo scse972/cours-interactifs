@@ -13,6 +13,12 @@
     <meta name="theme-color" content="#1b4f72">
     <link rel="apple-touch-icon" href="../../mobile/icones/apple-touch-icon-180.png">
     <link rel="stylesheet" href="../assets/css/barreAppli.css">
+    <link rel="expect" href="#ba-pret" blocking="render">   <!-- rien ne se montre avant la barre et ses onglets -->
+    <!-- En tête : la page ne se montre pas avant de pouvoir poser ses onglets (barreAppli.js, en fin de page). -->
+    <script src="../js/config.js"></script>
+    <script src="../js/atelier/sessionAgent.js"></script>
+    <script src="../js/atelier/reglesSuivi.js"></script>
+    <script src="../js/atelier/remarquesClasse.js"></script>
     <style>
 :root{color-scheme:light;--bg:#fff;--ink:#14242f;--soft:#4f6070;--zone:#e6f0f7;--line:#cbdce8;--co:#1b4f72;--lk:#1b4f72;--moi:#6a34b0;--red:#b3261e;--or:#8f4a00;--ok:#1f6b2c}
 *{box-sizing:border-box;min-width:0}
@@ -56,11 +62,8 @@ main{overflow-x:clip}#bil{scroll-margin-top:calc(var(--ba-haut) + 80px)}#corps{t
 <input id="fi" type="file" hidden aria-label="Fichier .xspro">
 <dialog id="dlg" aria-label="Fenêtre"></dialog>
 <nav class="ba-bas" id="ba-bas" data-page="apprenants" aria-label="Pages de l'appli" hidden></nav>
-<script src="../js/config.js"></script>
-<script src="../js/atelier/sessionAgent.js"></script>
 <script src="../js/atelier/barreAppli.js"></script>
-<script src="../js/atelier/reglesSuivi.js"></script>
-<script src="../js/atelier/remarquesClasse.js"></script>
+<span id="ba-pret" hidden></span>
 <script src="../js/atelier/mesApprenants.js"></script>
 </body>
 </html>

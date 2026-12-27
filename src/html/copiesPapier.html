@@ -22,6 +22,7 @@
     <script src="../../src/js/config.js"></script>
     <link rel="stylesheet" href="../../src/assets/css/style.css">
     <link rel="stylesheet" href="../../src/assets/css/barreAppli.css">
+    <link rel="expect" href="#ba-pret" blocking="render">   <!-- rien ne se montre avant la barre et ses onglets -->
     <script src="../../src/js/parcours.js"></script>
     <script src="../../src/js/storage.js"></script>
     <script src="../../src/js/core/signesCombines.js"></script>
@@ -115,6 +116,7 @@
     </div>
 <nav class="ba-bas" id="ba-bas" data-page="copies" aria-label="Pages de l'appli" hidden></nav>
 <script src="../../src/js/atelier/barreAppli.js"></script>
+<span id="ba-pret" hidden></span>
 <script>
     document.addEventListener('DOMContentLoaded', () => CopiesPapier.init());
 </script>

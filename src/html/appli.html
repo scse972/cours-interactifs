@@ -21,6 +21,7 @@
     <script src="../../src/js/config.js"></script>
     <link rel="stylesheet" href="../../src/assets/css/style.css">
     <link rel="stylesheet" href="../../src/assets/css/barreAppli.css">
+    <link rel="expect" href="#ba-pret" blocking="render">   <!-- rien ne se montre avant la barre et ses onglets -->
     <script src="../../src/js/atelier/sessionAgent.js"></script>
     <script src="../../src/js/atelier/appliXedu.js"></script>
     <style>
@@ -66,7 +67,7 @@
         <button class="ax-bouton" id="ax-installer-bouton" type="button" hidden>Installer</button>
     </div>
 
-    <details class="ax-carte" id="ax-rejoindre" open>
+    <details class="ax-carte" id="ax-rejoindre" open hidden>
         <summary id="ax-rejoindre-titre">Rejoindre une salle</summary>
         <p class="ax-meta">Scannez avec l'appareil photo le QR affiché dans XEdu (📱 de « Copies à corriger »), ou tapez son code.</p>
         <form class="ax-ligne" id="ax-form-code">
@@ -78,6 +79,7 @@
 <nav class="ba-bas" id="ba-bas" data-page="accueil" aria-label="Pages de l'appli" hidden></nav>
 <script src="../../src/js/atelier/versionAppli.js"></script>
 <script src="../../src/js/atelier/barreAppli.js"></script>
+<span id="ba-pret" hidden></span>
 <script>
     document.addEventListener('DOMContentLoaded', function () { AppliXedu.init(); });
     // Le service worker (sw.js, à la racine) : la même garde que suiviAtelier.html.
