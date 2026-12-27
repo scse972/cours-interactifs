@@ -71,3 +71,5 @@ Thumbs.db
 # chaque requête et n'ont aucun sens hors de cette machine.
 backend/data.db-shm
 backend/data.db-wal
+# La base locale elle-même : recréée par server.js au premier démarrage, jamais publiée.
+backend/data.db
