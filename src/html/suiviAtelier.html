@@ -49,6 +49,7 @@
         /* Outil conçu pour un téléphone tenu à une main, en atelier :
            cibles larges, un seul écran à la fois. La navigation est celle de toute l'appli : barreAppli.js. */
         body { background: #eef4f8; margin: 0; padding: 0; }
+        [hidden] { display: none !important; }   /* un affichage réglé plus bas ne montre jamais un élément caché */
         .sa-page { max-width: 560px; margin: 0 auto; padding: 0.75rem; }
         #nom-parcours:not(:empty)::before { content: ' · '; }
         .sa-carte { background: white; border-radius: 10px; padding: 1rem;
@@ -101,11 +102,26 @@
         /* Ce qui se déplie à la demande : l'énoncé, les appréciations du chapitre. */
         .sa-details { margin-top: 0.75rem; }
         .sa-details > summary { cursor: pointer; color: #1b4f72; font-size: 0.85rem; font-weight: 600; }
+        .sa-grand { font-size: 1.15rem; padding: 1rem; margin-top: 0; }
+        .sa-grand small { display: block; font-weight: 400; font-size: 0.9rem; color: #d6e8f5; margin-top: 0.1rem; }
+        /* Un lien reste une cible large : 44 px de haut. */
+        .sa-lien-centre { display: block; width: 100%; min-height: 44px; padding: 0.5rem; font-size: 0.95rem; text-align: center; }
+        #choix-titre { margin-top: 1rem; }
+        .sa-fait { font-size: 1.3rem !important; color: #1e8449 !important; margin-bottom: 0.25rem !important; }
+        .sa-note { font-size: 0.9rem; color: #555; margin: 0.4rem 0 1rem 0; }
+        .sa-ligne-titre { display: flex; justify-content: space-between; align-items: flex-end; }
+        .sa-ligne-titre .sa-lien { min-height: 44px; font-size: 0.95rem; }
+        .sa-bloc-lecture + .sa-bloc-lecture { margin-top: 0.4rem; }
+        #suivi-auto { border-left-color: #b0bec5; color: #555; }
+        .sa-phrases { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+        .sa-phrases button, .sa-pas { min-height: 44px; border: none; border-radius: 8px; background: #d9e8f3; color: #1b4f72;
+                                      font-size: 0.95rem; font-weight: 600; padding: 0 0.85rem; cursor: pointer; }
+        .sa-pas { min-width: 48px; font-size: 1.4rem; }
     </style>
 </head>
 <body>
 <header class="ba-haut"><button type="button" class="ba-retour" id="ba-retour" aria-label="Retour"></button>
-    <div><h1>Correction en salle</h1>
+    <div><h1>Correction</h1>
         <p id="barre-formateur" hidden><span id="nom-formateur">—</span><span id="nom-parcours"></span></p></div>
     <!-- Fiche « applicationTelephone » de aide.js : installation, scan, hors-ligne. -->
     <button type="button" class="ba-action" data-aide="applicationTelephone" title="Installer et utiliser en salle"
@@ -128,66 +144,55 @@
         </form>
     </section>
 
-    <!-- ── Code direct, ou choix du parcours ────────────────────────────────── -->
-    <section class="ecran sa-carte" data-ecran="parcours" hidden>
-        <h2>Code de l'apprenant</h2>
-        <form id="form-code-direct">
-            <input type="text" id="champ-code-direct" class="sa-champ sa-champ-code"
-                   placeholder="XXX-XXX" maxlength="9" autocomplete="off"
-                   autocapitalize="characters" spellcheck="false">
-            <button type="submit" class="sa-bouton">Ouvrir la consigne</button>
-            <div class="sa-message" id="msg-code-direct"></div>
-        </form>
-
-        <button type="button" class="sa-bouton sa-bouton-secondaire lien-scan">📷 Scanner le QRCode d'une question</button>
-
-        <div class="sa-sous-titre">Ou choisir un parcours</div>
-        <div id="liste-parcours"></div>
-    </section>
-
-    <!-- ── Saisie du code de validation ─────────────────────────────────────── -->
-    <section class="ecran sa-carte" data-ecran="code" hidden>
-        <h2>Code de validation de l'apprenant</h2>
-        <form id="form-code">
+    <!-- ── Le premier écran : scanner, ou choisir (27/12/2026) ───────────────── -->
+    <!-- Un seul scan, à l'écran de l'apprenant comme sur une feuille : c'est le même QR. Le code de validation est le
+         secours, sous le scan. Sans caméra (XEdu de bureau, adresse locale), c'est lui qui vient en premier : _choix.
+         La liste donne les parcours, puis les apprenants du parcours choisi. -->
+    <section class="ecran sa-carte" data-ecran="choix" hidden>
+        <button type="button" class="sa-bouton sa-grand lien-scan" id="btn-scanner">Scanner un QR code
+            <small>écran de l'apprenant ou feuille</small></button>
+        <button type="button" class="sa-lien sa-lien-centre" id="lien-code" aria-controls="form-code">Saisir un code</button>
+        <form id="form-code" hidden>
+            <label class="sa-label" for="champ-code">Code de validation de l'apprenant</label>
             <input type="text" id="champ-code" class="sa-champ sa-champ-code"
                    placeholder="XXX-XXX" maxlength="9" autocomplete="off"
                    autocapitalize="characters" spellcheck="false">
-            <button type="submit" class="sa-bouton">Ouvrir la consigne</button>
-            <div class="sa-message" id="msg-code"></div>
+            <button type="submit" class="sa-bouton sa-bouton-secondaire">Ouvrir la consigne</button>
+            <button type="button" class="sa-lien lien-scan" id="lien-coller" hidden>Coller le contenu d'un QR code</button>
         </form>
-        <button type="button" class="sa-bouton sa-bouton-secondaire lien-scan">📷 Scanner le QRCode d'une question</button>
-        <button type="button" class="sa-bouton sa-bouton-secondaire" id="lien-repli">👥 Choisir dans la liste des apprenants</button>
+        <div class="sa-message" id="msg-choix" role="status"></div>
+
+        <h2 id="choix-titre">Choisir un parcours</h2>
+        <div id="liste-choix"></div>
     </section>
 
     <!-- ── Scan d'un QRCode de question ─────────────────────────────────────── -->
     <!-- La charge porte son propre parcours : on peut arriver ici sans en avoir choisi
          un, et sans que l'apprenant ait généré le moindre code de validation. -->
     <section class="ecran sa-carte" data-ecran="scan" hidden>
-        <h2>Scanner le QRCode d'une question</h2>
+        <h2>Scanner un QR code</h2>
 
         <!-- Monté seulement si la caméra est disponible (jamais dans XSpro) — voir _scan(). -->
         <div id="scan-camera" hidden>
             <video id="scan-video" class="sa-scan-video" playsinline muted></video>
             <button type="button" class="sa-bouton" id="btn-scan-demarrer">Démarrer la caméra</button>
-            <div class="sa-message" id="msg-scan-camera"></div>
-            <div class="sa-sous-titre">Ou coller la charge</div>
+            <div class="sa-message" id="msg-scan-camera" role="status"></div>
         </div>
 
-        <form id="form-charge">
-            <label class="sa-label" for="champ-charge">Contenu du QRCode</label>
-            <textarea id="champ-charge" class="sa-champ sa-scan-charge" rows="3"
-                      placeholder="XSQ1|…" autocomplete="off" spellcheck="false"></textarea>
-            <button type="submit" class="sa-bouton">Ouvrir la question</button>
-            <div class="sa-message" id="msg-scan"></div>
-        </form>
+        <details class="sa-details" id="scan-coller">
+            <summary>Coller le contenu d'un QR code</summary>
+            <form id="form-charge">
+                <textarea id="champ-charge" class="sa-champ sa-scan-charge" rows="3" aria-label="Contenu du QR code"
+                          placeholder="XSQ1|…" autocomplete="off" spellcheck="false"></textarea>
+                <button type="submit" class="sa-bouton sa-bouton-secondaire">Ouvrir la question</button>
+            </form>
+        </details>
+        <div class="sa-message" id="msg-scan" role="status"></div>
     </section>
 
-    <!-- ── Repli : liste des apprenants ─────────────────────────────────────── -->
-    <!-- ── Navigation par liste ─────────────────────────────────────────────── -->
-    <!-- Trois niveaux : apprenant → chapitre → question. C'est le chemin sans QRCode
-         ni code, celui qu'on prend devant un écran en veille ou depuis son bureau. -->
+    <!-- ── Un apprenant : ses chapitres, puis les questions de l'un d'eux ───── -->
     <section class="ecran sa-carte" data-ecran="repli" hidden>
-        <h2 id="repli-titre">Choisir un apprenant</h2>
+        <h2 id="repli-titre">—</h2>
         <div class="sa-sous-titre" id="repli-fil" hidden></div>
         <div id="liste-apprenants"></div>
         <div class="sa-message" id="msg-repli"></div>
@@ -224,7 +229,7 @@
         </div>
 
         <div class="sa-carte">
-            <form id="form-eval">
+            <form id="form-eval" novalidate>
                 <button type="button" class="aide-icone" data-aide="correctionEnSalle"
                         title="Les deux façons de corriger" style="float:right;">i</button>
                 <label class="sa-label" for="champ-points">Points attribués</label>
@@ -237,62 +242,63 @@
                 <textarea id="champ-appreciation" class="sa-champ" rows="3"
                           placeholder="Ce qui est acquis, ce qui reste à travailler…"></textarea>
 
-                <!-- Un seul bouton visible, et il enregistre : en rituel Atelier, générer
-                     l'AR inscrit la correction (depuis le 2026-10-05) ; ailleurs, on
-                     enregistre directement. _ouvrir montre l'un ou l'autre. -->
-                <button type="submit" class="sa-bouton" id="btn-ar" hidden>Valider et générer l'AR</button>
-                <button type="button" class="sa-bouton" id="btn-direct">
-                    Enregistrer la correction
-                </button>
-                <div class="sa-message" id="msg-eval"></div>
+                <!-- Un seul bouton, et il enregistre. L'AR se donne ensuite, si l'on veut : écran « fait ». -->
+                <button type="submit" class="sa-bouton" id="btn-direct">Valider</button>
+                <div class="sa-message" id="msg-eval" role="status"></div>
             </form>
-            <div id="eval-autres" hidden></div>
         </div>
-
-        <!-- Les deux appréciations de l'activité, au niveau chapitre : elles doivent pouvoir
-             s'écrire sans toucher à la note d'une question, d'où leur propre bouton.
-             Celle du bonus/pénalité vient en premier : c'est celle qu'on écrit en salle,
-             dans l'instant, quand un comportement mérite d'être noté. Le bilan général,
-             lui, se rédige une fois le travail lu. Repliées sous un seul titre. -->
-        <details class="sa-carte sa-details">
-            <summary>Appréciations du chapitre</summary>
-            <button type="button" class="sa-lien" id="lien-appreciation-bonus">
-                🎯 Appréciation suivi / bonus / pénalité
-            </button>
-            <div id="bloc-appreciation-bonus" hidden>
-                <textarea id="champ-appreciation-bonus" class="sa-champ" rows="3"
-                          placeholder="Assiduité, retards, entraide…"></textarea>
-                <button type="button" class="sa-bouton sa-bouton-secondaire" id="btn-appreciation-bonus">
-                    Enregistrer l'appréciation
-                </button>
-                <div class="sa-message" id="msg-appreciation-bonus"></div>
-            </div>
-
-            <button type="button" class="sa-lien" id="lien-commentaire-chapitre">
-                💬 Commentaire général sur le chapitre
-            </button>
-            <div id="bloc-commentaire-chapitre" hidden>
-                <textarea id="champ-commentaire-chapitre" class="sa-champ" rows="3"
-                          placeholder="Appréciation d'ensemble sur la prestation…"></textarea>
-                <button type="button" class="sa-bouton sa-bouton-secondaire" id="btn-commentaire-chapitre">
-                    Enregistrer le commentaire
-                </button>
-                <div class="sa-message" id="msg-commentaire-chapitre"></div>
-            </div>
-        </details>
+        <button type="button" class="sa-lien sa-lien-centre" id="lien-suivi">Suivi du chapitre : bonus, pénalité, remarque</button>
     </section>
 
-    <!-- ── AR à dicter ──────────────────────────────────────────────────────── -->
-    <section class="ecran sa-carte" data-ecran="ar" hidden>
-        <h2>À dicter à l'apprenant</h2>
-        <div class="sa-ar" id="ar-code">—</div>
-        <div class="sa-ar-points" id="ar-points"></div>
-        <p style="font-size:0.85rem;color:#555;">
-            Correction enregistrée. Dictez cet AR : sa saisie par l'apprenant confirme la
-            validation. Il peut aussi le recopier sur son carnet.
-        </p>
-        <button type="button" class="sa-bouton" id="btn-ar-termine">Terminé</button>
-        <div id="ar-autres" hidden></div>
+    <!-- ── Suivi du chapitre (27/12/2026) ───────────────────────────────────── -->
+    <!-- L'appréciation du bonus/pénalité : la seule des deux qui cohabite. XEdu y réécrit son bloc ⟦Auto : …⟧, jamais le
+         reste ; l'IA n'y touche pas. L'appréciation générale, que l'IA remplace, se lit ici et se rédige au bureau. -->
+    <section class="ecran sa-carte" data-ecran="suivi" hidden>
+        <h2 id="suivi-apprenant">—</h2>
+        <div class="sa-sous-titre" id="suivi-chapitre"></div>
+        <form id="form-suivi" novalidate>
+            <div id="suivi-deja">
+                <div class="sa-ligne-titre"><span class="sa-label">Déjà écrit</span>
+                    <button type="button" class="sa-lien" id="lien-suivi-modifier">Modifier</button></div>
+                <div class="sa-bloc-lecture" id="suivi-auto"></div>
+                <div class="sa-bloc-lecture" id="suivi-manuel"></div>
+            </div>
+            <label class="sa-label" for="champ-suivi" id="suivi-label">Ajouter une remarque</label>
+            <textarea id="champ-suivi" class="sa-champ" rows="3" maxlength="500" placeholder="La date s'ajoute seule"></textarea>
+            <div class="sa-phrases" id="suivi-phrases"></div>
+            <div id="suivi-points">
+                <label class="sa-label" for="champ-bonus">Bonus ou pénalité sur la note</label>
+                <div class="sa-points-ligne" id="suivi-points-saisie">
+                    <button type="button" class="sa-pas" data-pas="-0.5" aria-label="Retirer un demi-point">−</button>
+                    <input type="number" id="champ-bonus" class="sa-champ" min="-20" max="20" step="0.5" inputmode="decimal">
+                    <button type="button" class="sa-pas" data-pas="0.5" aria-label="Ajouter un demi-point">+</button>
+                    <span>points sur 20</span>
+                </div>
+                <p class="sa-note" id="suivi-points-note"></p>
+            </div>
+            <button type="submit" class="sa-bouton">Enregistrer</button>
+            <div class="sa-message" id="msg-suivi" role="status"></div>
+        </form>
+        <div id="suivi-generale" hidden>
+            <div class="sa-label">Appréciation générale (à rédiger dans XEdu)</div>
+            <div class="sa-bloc-lecture" id="suivi-generale-texte"></div>
+        </div>
+    </section>
+
+    <!-- ── Corrigé : on enchaîne ────────────────────────────────────────────── -->
+    <section class="ecran sa-carte" data-ecran="fait" hidden>
+        <h2 id="fait-titre" class="sa-fait">—</h2>
+        <p class="sa-note" id="fait-detail"></p>
+        <div id="fait-ar" hidden>
+            <div class="sa-sous-titre">À dicter à l'apprenant</div>
+            <div class="sa-ar" id="ar-code">—</div>
+            <p class="sa-note">Facultatif : la note compte déjà. Il le saisit sur sa page, ou le recopie sur son carnet.</p>
+        </div>
+        <button type="button" class="sa-bouton sa-grand" id="btn-suivant">Scanner le suivant</button>
+        <div id="fait-autres" hidden></div>
+        <button type="button" class="sa-lien sa-lien-centre" id="lien-ar" hidden>Donner un AR à recopier</button>
+        <button type="button" class="sa-lien sa-lien-centre" id="lien-revoir">Revoir cette correction</button>
+        <div class="sa-message" id="msg-fait" role="status"></div>
     </section>
 
 </div>

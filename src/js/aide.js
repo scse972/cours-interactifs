@@ -329,22 +329,23 @@ tentatives dans la note.</p>
 `
         },
 
-        // Appliquée par : atelier/suiviAtelier.js (_emettre et _enregistrerDirect) et
+        // Appliquée par : atelier/suiviAtelier.js (_enregistrerDirect, _donnerAR, _enregistrerSuivi) et
         // atelier/atelierQuestion.js (les quatre états de consigne).
         correctionEnSalle: {
-            titre: '✍️ Les deux façons de corriger ici',
+            titre: '✍️ Valider une correction',
             html: `
-<h4>Valider et générer l'AR</h4>
-<p>Réservé aux consignes d'un chapitre joué en <strong>Atelier AR</strong>. Un seul geste : la note
-et l'appréciation sont <strong>enregistrées aussitôt</strong>, et vous obtenez un accusé de réception
-à dicter. Quand l'apprenant le saisit, la consigne passe « validée » sur sa page : l'échange en
-présence est confirmé.</p>
+<h4>Valider</h4>
+<p>La note et l'appréciation sont <strong>enregistrées aussitôt</strong> dans la copie, à l'écran
+comme sur une feuille.</p>
 
-<h4>Enregistrer la correction</h4>
-<p>Pour toutes les autres questions. La note et l'appréciation sont écrites tout de suite, exactement
-comme depuis le tableau de bord après le rendu d'une copie, sans accusé de réception.</p>
-<p>Un seul de ces deux boutons s'affiche, selon la question : il n'y a jamais d'enregistrement à faire
-en plus.</p>
+<h4>Donner un AR à recopier</h4>
+<p>Facultatif, et réservé aux consignes d'un chapitre joué en <strong>Atelier AR</strong>. La note compte
+déjà : l'AR est un accusé de réception à dicter, que l'apprenant saisit sur sa page ou recopie sur
+son carnet.</p>
+
+<h4>Suivi du chapitre</h4>
+<p>Une remarque sur le comportement ou le travail, et si vous le voulez un bonus ou une pénalité. Elle
+s'ajoute à ce qui est déjà écrit, et rejoint le suivi des évaluations dans XEdu.</p>
 
 <h4>Ce que l'apprenant voit</h4>
 <p><strong>Rien ne s'affiche sous ses yeux au moment où vous corrigez.</strong> Rien n'est poussé,
@@ -391,7 +392,7 @@ sans cela, hors ligne, le scan ne trouvera personne.</p>
 
 <h4>La caméra</h4>
 <p>Elle s'éteint dès que vous quittez l'écran de scan, <strong>et dès que vous passez l'application
-en arrière-plan</strong>. Au retour, il faut ré-appuyer sur « Démarrer la caméra » : un voyant qui
+en arrière-plan</strong>. Elle démarre seule en ouvrant le scan ; après un passage en arrière-plan, il faut appuyer sur « Démarrer la caméra » : un voyant qui
 reste allumé dans une salle de classe est un problème en soi.</p>
 <p>Visez le QRCode <strong>agrandi</strong> — un clic sur la vignette du bandeau de l'apprenant
 l'ouvre en grand. La vignette elle-même est trop petite pour être lue, c'est voulu.</p>

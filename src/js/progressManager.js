@@ -196,6 +196,17 @@ function dateActionFormateurChapitre(chapitre) {
     return triees.length ? triees[triees.length - 1] : '';
 }
 
+/**
+ * Date l'intervention du formateur sur un CHAPITRE (appréciation, bonus/pénalité) : sans elle, la page de l'apprenant
+ * restée ouverte ne la sait pas plus récente que sa copie et l'efface à son enregistrement suivant (constaté le
+ * 27/12/2026). Même geste que marquerActionFormateur de XEdu. Jamais `updatedAt`, qui appartient à l'apprenant.
+ */
+function marquerActionFormateur(chapitre, maintenant = new Date().toISOString()) {
+    if (!chapitre) return;
+    const suivi = chapitre.teacherMonitoring && typeof chapitre.teacherMonitoring === 'object' ? chapitre.teacherMonitoring : {};
+    chapitre.teacherMonitoring = { ...suivi, lastTeacherActionAt: maintenant };
+}
+
 /** Même tentative : une tentative de plus (« Recommencer ») est une autre copie. */
 function memeTentative(a, b) {
     return (Number(a?.tentative) || 1) === (Number(b?.tentative) || 1);
@@ -2268,6 +2279,7 @@ window.ProgressManager = {
     // Nouvelles fonctions - Rendus et corrections
     submitChapter,
     rejugerRetard,
+    marquerActionFormateur,
     teacherCorrectQuestion,
     teacherValidateQuestion,
     teacherApproveChapter,

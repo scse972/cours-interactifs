@@ -295,8 +295,8 @@ const AtelierQuestion = {
             return `
                 <div class="atelier-entete">🧾 Validation demandée le ${this._date(donnees.codeValidationAt)}</div>
                 <p class="atelier-consigne-texte">
-                    Présentez ce code de validation à votre formateur. Il évaluera votre travail
-                    et vous dictera votre AR.
+                    Présentez ce code de validation à votre formateur. Il évaluera votre travail :
+                    rechargez ensuite la page pour voir vos points. S'il vous dicte un AR, saisissez-le ci-dessous.
                 </p>
                 <div class="atelier-code">${AtelierCodes.formater(donnees.codeValidation)}</div>
                 <div class="atelier-positionnement-fige">

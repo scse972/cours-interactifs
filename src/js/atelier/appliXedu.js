@@ -3,9 +3,9 @@
 // ============================================================================
 // Les salles des fichiers XEdu que ce téléphone suit (sessionAgent.js), groupées par serveur, et dans chacune les
 // gestes que son formateur a permis à ce téléphone :
-//   - « Correction en salle » (atelier) : suiviAtelier.html, les demandes de validation et les AR ;
-//   - « Scanner une question » (question) : suiviAtelier.html, directement sur la caméra ; en écriture mixte la note
-//     part en proposition, validée dans XEdu ;
+//   - « Correction » (atelier ou question) : suiviAtelier.html, une seule entrée depuis le 27/12/2026 — le même QR à
+//     l'écran et sur une feuille ; un téléphone qui n'a que « question » y trouve la caméra, et sa note part en
+//     proposition, validée dans XEdu ;
 //   - « Copies papier » (copies) : copiesPapier.html, les photos relevées par le fichier.
 // « Mes apprenants » (mesApprenants.html, 27/12/2026) ne dépend d'aucun geste : c'est le fichier du formateur, lu dans ce
 // téléphone. Il paraît dans la salle de ce fichier quand le téléphone la suit, sinon dans sa propre carte.
@@ -26,9 +26,8 @@ const AppliXedu = (function () {
     }
 
     const GESTES = [
-        { nom: 'atelier', titre: '✍️ Correction en salle', aide: 'Les demandes de validation des apprenants, le code AR', page: 'suiviAtelier.html' },
-        { nom: 'question', titre: '📷 Scanner une question', aide: 'Le QR d\'une question sur une feuille', page: 'suiviAtelier.html', plus: { scan: '1' } },
-        { nom: 'copies', titre: '📄 Copies papier', aide: 'Photographier des copies, corrigées ensuite dans XEdu', page: 'copiesPapier.html' },
+        { noms: ['atelier', 'question'], titre: '✍️ Correction', aide: 'Scanner une question, à l\'écran ou sur une feuille', page: 'suiviAtelier.html' },
+        { noms: ['copies'], titre: '📄 Copies papier', aide: 'Photographier des copies, corrigées ensuite dans XEdu', page: 'copiesPapier.html' },
     ];
 
     /** Le fichier lu par « Mes apprenants » : { nom, idDocument, enregistre, luLe }, ou null. */
@@ -48,7 +47,7 @@ const AppliXedu = (function () {
         const lu = suivi();
         $('ax-suivi').innerHTML = `<div class="ax-carte"><h2>${echapper(lu ? lu.nom : 'Mon suivi')}</h2>${boutonSuivi(lu)}</div>`;
         $('ax-salles').innerHTML = `<div class="ax-carte"><h2>En classe</h2>
-            <a class="ax-geste" href="suiviAtelier.html">${GESTES[0].titre}<small>Les demandes de validation, le code AR, le QR d'une question — avec votre mot de passe</small></a></div>`;
+            <a class="ax-geste" href="suiviAtelier.html">${GESTES[0].titre}<small>${GESTES[0].aide}, avec votre mot de passe</small></a></div>`;
         $('ax-sous').textContent = 'Suivre vos apprenants, corriger en salle.';
         $('ax-rejoindre').hidden = true;
     }
@@ -74,11 +73,11 @@ const AppliXedu = (function () {
         parServeur.forEach((liste, api) => {
             html += `<div class="ax-serveur">${echapper(hote(api))} — ${echapper(liste[0].agent.nom)}</div>`;
             liste.forEach(({ salle }) => {
-                const gestes = GESTES.filter((g) => (salle.gestes || []).includes(g.nom))
+                const gestes = GESTES.filter((g) => g.noms.some((n) => (salle.gestes || []).includes(n)))
                 html += `<div class="ax-carte"><h2>${echapper(salle.nom)}</h2>
                     <p class="ax-meta">Formateur : ${echapper(salle.formateur || '?')} · ${(salle.slugs || []).length} parcours · ${salle.ecritureDirecte ? 'vos corrections sont écrites directement' : 'vos questions scannées sont validées dans XEdu'}</p>
                     ${saSalle && saSalle.api === api && saSalle.salle === salle ? boutonSuivi(lu, salle.idSalle) : ''}
-                    ${gestes.map((g) => `<button class="ax-geste" type="button" data-page="${g.page}" data-plus='${JSON.stringify(g.plus || {})}' data-api="${echapper(api)}" data-salle="${echapper(salle.idSalle)}">${g.titre}<small>${g.aide}</small></button>`).join('')
+                    ${gestes.map((g) => `<button class="ax-geste" type="button" data-page="${g.page}" data-api="${echapper(api)}" data-salle="${echapper(salle.idSalle)}">${g.titre}<small>${g.aide}</small></button>`).join('')
                     || '<p class="ax-meta">Aucun geste permis : voir le formateur.</p>'}
                     <button class="ax-quitter" type="button" data-quitter="${echapper(salle.idSalle)}" data-api="${echapper(api)}" data-nom="${echapper(salle.nom)}">Quitter cette salle</button>
                 </div>`;
@@ -87,7 +86,7 @@ const AppliXedu = (function () {
         zone.innerHTML = html;
         zone.querySelectorAll('[data-quitter]').forEach((b) => b.addEventListener('click', () => quitter(b)));
         zone.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
-            window.location.href = SessionAgent.adressePage(b.dataset.page, b.dataset.api, b.dataset.salle, JSON.parse(b.dataset.plus || '{}'));
+            window.location.href = SessionAgent.adressePage(b.dataset.page, b.dataset.api, b.dataset.salle);
         }));
     }
 

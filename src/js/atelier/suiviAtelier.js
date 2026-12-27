@@ -1,9 +1,8 @@
 // ============================================================================
 // SUIVI ATELIER - Outil de validation en main propre (mode Atelier AR)
 // ============================================================================
-// Page formateur autonome, pensée pour un téléphone en atelier : on saisit le code
-// de validation de l'apprenant, on voit son travail, on met des points et un mot,
-// on obtient l'AR à lui dicter.
+// Page formateur autonome, pensée pour un téléphone en atelier : on scanne une question (à l'écran de l'apprenant ou sur
+// une feuille, c'est le même QR), on voit son travail, on met des points et un mot, on valide.
 //
 // ⚠️ RÈGLE D'ARCHITECTURE — cet outil parle au stockage et aux données du cours,
 //    JAMAIS au tableau de bord. C'est cette indépendance, et elle seule, qui
@@ -14,17 +13,13 @@
 //    que storage et atelierCodes, sans effet de bord au chargement. Réimplémenter son
 //    recalcul de chapitre ici produirait deux vérités qui dériveraient.
 //
-// DEUX CHEMINS DE CORRECTION, à ne pas confondre :
-//   • le rituel AR (_emettre) — depuis le 2026-10-05, émettre l'AR INSCRIT la correction
-//     (teacherScore, 'corrected') : plus de bouton d'enregistrement à part. Les champs
-//     arPoints/arAppreciation restent posés, et la saisie de l'AR chez l'apprenant
-//     confirme l'échange (arSaisiAt) en réinscrivant les mêmes points.
-//   • la correction directe (_enregistrerDirect) — teacherScore/teacherComment écrits
-//     tout de suite, exactement comme depuis le tableau de bord après le rendu.
-//     Silencieuse pour l'apprenant : corriger ne peut pas rendre un chapitre "validated".
+// UNE SEULE FAÇON DE CORRIGER (27/12/2026, demande de l'utilisateur) : « Valider » écrit la note (_enregistrerDirect :
+// teacherScore / teacherComment, comme le tableau de bord après le rendu). Sur une consigne d'atelier, l'AR ne vient
+// qu'ensuite, si on le demande (_donnerAR) : il ne porte aucun point de plus, sa saisie chez l'apprenant confirme
+// seulement l'échange (arSaisiAt).
 //
-// On y entre par le code dicté, par la liste, ou en lisant la charge d'un QRCode de
-// question (_ouvrirCharge) — voir "qrcode question.md".
+// On y entre par le scan, par la liste (parcours, apprenant, chapitre, question), ou par le code de validation dicté,
+// secours discret sous le scan — voir "qrcode question.md". Étude : XSpro/docs/etude-correction-au-telephone.md.
 //
 // Voir "mode atelier AR.md" §3.3.
 // ============================================================================
@@ -33,18 +28,8 @@
 // qu'importée : cette page ne charge pas la vue apprenant, et n'a pas à la charger.
 const REGLE_HORS_CONSIGNE = 'texte(10)';
 
-// Les deux appréciations que le formateur peut écrire au niveau du CHAPITRE, sans
-// toucher à la note d'une question. Elles ne disent pas la même chose :
-//   • coursePenaltyComment — le suivi du comportement, séance après séance (assiduité,
-//     retards, entraide). C'est elle que le tableau de bord expose « au fil de l'eau »,
-//     et que XSpro reporte dans le suivi de l'élève.
-//   • globalComment — le bilan d'ensemble du chapitre, écrit une fois le travail lu.
-// `ids` est le suffixe commun aux identifiants HTML du bloc (lien-, bloc-, champ-,
-// btn-, msg-), ce qui permet une seule mécanique pour les deux.
-const APPRECIATIONS_CHAPITRE = [
-    { cle: 'coursePenaltyComment', ids: 'appreciation-bonus' },
-    { cle: 'globalComment',        ids: 'commentaire-chapitre' },
-];
+// Les remarques déjà écrites depuis ce téléphone, proposées d'un toucher dans « Suivi du chapitre ».
+const CLE_PHRASES = 'xedu_phrases_suivi';
 
 const SuiviAtelier = {
 
@@ -55,6 +40,7 @@ const SuiviAtelier = {
     agent: null,      // le téléphone d'une salle XEdu (sessionAgent.js), sinon null
     contexte: null,   // question en cours d'évaluation
     flux: null,       // flux caméra en cours, à couper en quittant l'écran de scan
+    _venuDe: null,    // d'où l'on a ouvert la question : 'scan', 'repli' ou 'choix'
     _lectureEnCours: false,   // une charge est en cours de résolution
     _decodeur: null,  // chargement du décodeur de QRCode, à la demande
 
@@ -81,8 +67,7 @@ const SuiviAtelier = {
         }
         await this._chargerIdentite();
 
-        if (!this.slug) return this._parcours();
-        this._ecran('code');
+        this._choix();
     },
 
     _brancher() {
@@ -94,16 +79,27 @@ const SuiviAtelier = {
             e.preventDefault();
             this._chercherCode();
         });
-        document.getElementById('form-code-direct').addEventListener('submit', (e) => {
-            e.preventDefault();
-            this._chercherCodeDirect();
-        });
-        document.getElementById('lien-repli').addEventListener('click', () => this._repli());
+        document.getElementById('lien-code').addEventListener('click', () => this._montrerCode());
         document.getElementById('form-eval').addEventListener('submit', (e) => {
             e.preventDefault();
-            this._emettre();
+            this._enregistrerDirect();
         });
-        document.getElementById('btn-direct').addEventListener('click', () => this._enregistrerDirect());
+        document.getElementById('lien-suivi').addEventListener('click', () => {
+            const c = this.contexte;
+            this._suivi(c.token, c.chapitreId, c.nom, c.titreChapitre, () => this._ecran('eval'));
+        });
+        document.getElementById('form-suivi').addEventListener('submit', (e) => {
+            e.preventDefault();
+            this._enregistrerSuivi();
+        });
+        document.getElementById('lien-suivi-modifier').addEventListener('click', () => this._modifierSuivi());
+        document.querySelectorAll('.sa-pas').forEach(b => b.addEventListener('click', () => {
+            const champ = document.getElementById('champ-bonus');
+            champ.value = Math.min(20, Math.max(-20, (Number(champ.value) || 0) + Number(b.dataset.pas)));
+        }));
+        document.getElementById('btn-suivant').addEventListener('click', () => this._suivant());
+        document.getElementById('lien-ar').addEventListener('click', () => this._donnerAR());
+        document.getElementById('lien-revoir').addEventListener('click', () => this._ecran('eval'));
         document.querySelectorAll('.lien-scan').forEach(lien => {
             lien.addEventListener('click', () => this._scan());
         });
@@ -113,15 +109,6 @@ const SuiviAtelier = {
         });
         document.getElementById('btn-scan-demarrer')
             .addEventListener('click', () => this._demarrerCamera());
-        APPRECIATIONS_CHAPITRE.forEach((appreciation) => {
-            document.getElementById(`lien-${appreciation.ids}`).addEventListener('click', () => {
-                const bloc = document.getElementById(`bloc-${appreciation.ids}`);
-                bloc.hidden = !bloc.hidden;
-            });
-            document.getElementById(`btn-${appreciation.ids}`)
-                .addEventListener('click', () => this._enregistrerAppreciationChapitre(appreciation));
-        });
-        document.getElementById('btn-ar-termine').addEventListener('click', () => this._quitterQuestion());
         document.getElementById('btn-deconnexion').addEventListener('click', async () => {
             sessionStorage.removeItem('teacher_authenticated');
             if (window._storageBackend === 'xedu' && window._storageProvider && window._storageProvider.sortir) {
@@ -179,7 +166,7 @@ const SuiviAtelier = {
             this._scan();
             return true;
         }
-        if (!this.slug) this._parcours(); else this._ecran('code');
+        this._choix();
         return true;
     },
 
@@ -233,24 +220,23 @@ const SuiviAtelier = {
         } catch (e) {
             return this._message('msg-eval', 'Proposition non envoyée : ' + (e.message || e));
         }
-        this._message('msg-eval',
-            `Proposition envoyée : ${this._nombre(points)} / ${this._nombre(question.points)}, à valider dans XEdu.`, 'info');
+        this._message('msg-eval', '');
         this._etatEnregistre(true);
+        await this._fait(points);
     },
 
     /**
-     * L'état du bouton de la correction (08/12/2026, demande de l'utilisateur) : une fois enregistrée ou proposée, le
-     * bouton dit « ✓ Corrigé » / « ✓ Proposé à XEdu », grisé ; dès que les
-     * points ou l'appréciation changent, « Enregistrer la correction » (ou « Proposer ») revient.
+     * L'état du bouton de la correction (08/12/2026, demande de l'utilisateur) : une fois enregistrée ou proposée, il dit
+     * « ✓ Corrigé » / « ✓ Proposé à XEdu », grisé ; dès que les points ou l'appréciation changent, « Valider » (ou
+     * « Proposer ») revient. Se voit en revenant sur une correction : « Revoir cette correction ».
      */
     _etatEnregistre(fait) {
         const bouton = document.getElementById('btn-direct');
         if (this.contexte) this.contexte.enregistre = fait;
-        if (bouton.dataset.libelle === undefined) bouton.dataset.libelle = bouton.textContent;
         const proposer = !!(this.contexte && this.contexte.proposer);
         bouton.disabled = fait;
         bouton.textContent = fait ? (proposer ? '✓ Proposé à XEdu' : '✓ Corrigé')
-                                  : (proposer ? '📤 Proposer à XEdu' : bouton.dataset.libelle);
+                                  : (proposer ? '📤 Proposer à XEdu' : 'Valider');
         if (!this._suiviModification) {
             this._suiviModification = true;
             const rouvrir = () => {
@@ -278,7 +264,7 @@ const SuiviAtelier = {
             sessionStorage.setItem('teacher_name', moi.login || 'Formateur');
             await this._chargerIdentite();
             if (window.BarreAppli) BarreAppli.sessionSansSalle();   // les onglets : « Copies » existe sur un serveur XEdu
-            if (!this.slug) this._parcours(); else this._ecran('code');
+            this._choix();
             return true;
         }
         const ici = window.location.pathname + window.location.search;
@@ -295,16 +281,6 @@ const SuiviAtelier = {
         document.getElementById('barre-formateur').hidden = (nom === 'acces');
         document.getElementById('btn-deconnexion').hidden = (nom === 'acces') || !!this.agent;
         this._poserRetour(nom, avant);
-        if (nom === 'code') {
-            const champ = document.getElementById('champ-code');
-            champ.value = '';
-            champ.focus();
-        }
-        if (nom === 'parcours') {
-            const champ = document.getElementById('champ-code-direct');
-            champ.value = '';
-            champ.focus();
-        }
         // La caméra ne survit pas au départ de son écran : une lampe témoin qui reste
         // allumée dans une salle de classe est un problème en soi.
         if (nom !== 'scan') this._couperCamera();
@@ -315,41 +291,36 @@ const SuiviAtelier = {
      * la liste ou au code qui l'a ouverte. Le premier écran de la page n'en a pas : « ‹ » y mène à l'accueil.
      */
     _poserRetour(nom, avant) {
-        const auCode = () => { if (this.slug) this._ecran('code'); else this._parcours(); };
-        if (nom === 'eval' && avant !== 'eval' && avant !== 'ar') {
+        if (nom === 'eval' && ['scan', 'repli', 'choix'].includes(avant)) {
             const liste = this._listeOuverte;
-            this._quitterQuestion = avant === 'scan' ? () => this._scan() : (avant === 'repli' && liste) ? liste : auCode;
+            this._venuDe = avant === 'repli' && !liste ? 'choix' : avant;
+            this._quitterQuestion = avant === 'scan' ? () => this._scan() : this._venuDe === 'repli' ? liste : () => this._choix();
         }
         if (!window.BarreAppli) return;
-        if (nom === 'code') return BarreAppli.retour(() => window.location.replace(this._adresseParcours('')), { parHistorique: false });
-        if (nom === 'scan') return BarreAppli.retour(this._scanDAbord ? null : auCode);
-        if (nom === 'eval' || nom === 'ar') return BarreAppli.retour(() => this._quitterQuestion());
+        // Un parcours choisi : « ‹ » revient aux parcours, une autre adresse.
+        if (nom === 'choix') return this.slug
+            ? BarreAppli.retour(() => window.location.replace(this._adresseParcours('')), { parHistorique: false })
+            : BarreAppli.retour(null);
+        if (nom === 'scan') return BarreAppli.retour(this._scanDAbord ? null : () => this._choix());
+        if (nom === 'eval' || nom === 'fait') return BarreAppli.retour(() => this._quitterQuestion());
+        if (nom === 'suivi') return BarreAppli.retour(() => this._quitterSuivi());
         if (nom !== 'repli') BarreAppli.retour(null);   // « repli » : chaque niveau pose le sien (_niveau)
     },
 
-    _quitterQuestion() { this._ecran('code'); },
+    _quitterQuestion() { this._choix(); },
+    _quitterSuivi() { this._choix(); },
 
     /**
      * Zone de message de l'écran ACTUELLEMENT visible.
      *
-     * `_ouvrir()` est atteint depuis six endroits — le code dicté, le code direct, le
-     * scan, le collage, la liste, et les autres consignes d'un même apprenant. Elle
-     * écrivait ses erreurs dans `msg-code`, qui vit sur le seul écran du code : cinq fois
-     * sur six le message tombait dans une section masquée. Le pire cas était le scan —
-     * la caméra se coupait, le champ se vidait, et rien ne s'affichait.
+     * `_ouvrir()` est atteint de partout (code, scan, collage, liste, autres consignes) : son erreur s'écrit sur l'écran
+     * que l'on regarde. Dans une section masquée, elle serait perdue — la caméra se coupait et rien ne s'affichait.
      */
     _zoneMessage() {
         const visible = [...document.querySelectorAll('.ecran')]
             .find(bloc => !bloc.hidden)?.dataset.ecran;
-        return ({
-            acces:    'msg-acces',
-            code:     'msg-code',
-            parcours: 'msg-code-direct',
-            scan:     'msg-scan',
-            repli:    'msg-repli',
-            eval:     'msg-eval',
-            ar:       'msg-eval'
-        })[visible] || 'msg-code';
+        if (visible === 'scan') return this.flux ? 'msg-scan-camera' : 'msg-scan';
+        return visible ? `msg-${visible}` : 'msg-choix';
     },
 
     _message(id, texte, type = 'erreur') {
@@ -431,8 +402,7 @@ const SuiviAtelier = {
         sessionStorage.setItem('teacher_authenticated', 'true');
         if (nom) sessionStorage.setItem('teacher_name', nom);
         await this._chargerIdentite();
-        if (!this.slug) return this._parcours();
-        this._ecran('code');
+        this._choix();
     },
 
     /**
@@ -471,88 +441,104 @@ const SuiviAtelier = {
     },
 
     // ------------------------------------------------------------------------
-    // CHOIX DU PARCOURS — une fois par session
+    // LE PREMIER ÉCRAN — scanner, ou choisir
     // ------------------------------------------------------------------------
 
-    async _parcours() {
-        this._ecran('parcours');
-        const liste = document.getElementById('liste-parcours');
-        liste.innerHTML = '<p>Chargement…</p>';
+    /** Le scan, le code dessous, puis la liste : les parcours, ou les apprenants du parcours choisi. */
+    async _choix() {
+        this._ecran('choix');
+        const camera = this._cameraDisponible();
+        document.getElementById('btn-scanner').hidden = !camera;
+        document.getElementById('lien-code').hidden = !camera;
+        document.getElementById('lien-coller').hidden = camera;
+        this._message('msg-choix', '');
+        // Sans caméra, le code est le geste principal : champ ouvert, prêt à la saisie. Sur un téléphone, il est replié
+        // et rien ne prend le curseur : le clavier recouvrirait la liste.
+        const form = document.getElementById('form-code');
+        form.hidden = camera;
+        document.getElementById('champ-code').value = '';
+        if (!camera) document.getElementById('champ-code').focus();
 
+        document.getElementById('choix-titre').textContent = this.slug ? 'Choisir un apprenant' : 'Choisir un parcours';
+        const liste = document.getElementById('liste-choix');
+        liste.innerHTML = '<p>Chargement…</p>';
+        try {
+            if (this.slug) await this._listeApprenants(liste); else await this._listeParcours(liste);
+        } catch (e) {
+            liste.innerHTML = '<p class="sa-message sa-message-erreur">Liste illisible pour le moment : vérifiez le réseau.</p>';
+        }
+    },
+
+    _montrerCode() {
+        const form = document.getElementById('form-code');
+        form.hidden = !form.hidden;
+        if (!form.hidden) document.getElementById('champ-code').focus();
+    },
+
+    async _listeParcours(liste) {
         const donnees = await staticJson.get('/parcours/cours.json');
         const parcours = (donnees && Array.isArray(donnees.parcours)) ? donnees.parcours : [];
-
         if (!parcours.length) {
             liste.innerHTML = '<p class="sa-message sa-message-erreur">Aucun parcours publié.</p>';
             return;
         }
-
         liste.innerHTML = '';
-        Parcours.trierParcours(Parcours.parcoursEnLigne(parcours)).forEach(p => {
-            const bouton = document.createElement('button');
-            bouton.type = 'button';
-            bouton.className = 'sa-choix';
-            bouton.textContent = p.label || p.slug;
-            bouton.addEventListener('click', () => {
-                this._allerParcours(p.slug);
-            });
-            liste.appendChild(bouton);
-        });
+        Parcours.trierParcours(Parcours.parcoursEnLigne(parcours)).forEach(p =>
+            this._bouton(liste, p.label || p.slug, '', () => this._allerParcours(p.slug)));
+    },
+
+    async _listeApprenants(liste) {
+        const inscrits = (await storage.get(`${this.slug}:teacher:users_list`) || [])
+            .filter(u => u.type !== 'teacher');
+
+        // 👁 Même règle qu'au tableau de bord : l'apprenant de simulation ne figure dans
+        // une liste À CHOISIR que s'il a réellement quelque chose.
+        const apprenants = window.Simulation
+            ? await Simulation.masquerSiVide(this.slug, inscrits)
+            : inscrits;
+
+        if (!apprenants.length) {
+            liste.innerHTML = '<p class="sa-message sa-message-erreur">Aucun apprenant dans ce parcours.</p>';
+            return;
+        }
+        liste.innerHTML = '';
+        apprenants.forEach(apprenant =>
+            this._bouton(liste, apprenant.name || apprenant.id, apprenant.class || '', () => this._repliChapitres(apprenant)));
     },
 
     // ------------------------------------------------------------------------
     // RÉSOLUTION DU CODE
     // ------------------------------------------------------------------------
 
+    /**
+     * Le code de validation dicté par l'apprenant, avec ou sans parcours choisi. Il est une adresse pure (30 bits d'aléa,
+     * cf. atelierCodes.js) : le parcours n'est que dans la clé qui le porte (slug:atelier:code_XXX). On lit celle du
+     * parcours choisi ; ailleurs, on balaie les clés — même principe que simulation.js.purger().
+     */
     async _chercherCode() {
         const code = AtelierCodes.normaliser(document.getElementById('champ-code').value);
-
         if (code.length !== AtelierCodes.LONGUEUR_CODE_VALIDATION) {
-            return this._message('msg-code', `Un code de validation compte ${AtelierCodes.LONGUEUR_CODE_VALIDATION} caractères.`);
+            return this._message('msg-choix', `Un code de validation compte ${AtelierCodes.LONGUEUR_CODE_VALIDATION} caractères.`);
         }
+        this._message('msg-choix', 'Recherche…', 'attente');
 
-        this._message('msg-code', 'Recherche…', 'attente');
-        const ticket = await storage.get(AtelierCodes.cleCodeValidation(this.slug, code));
-
+        let ticket = this.slug ? await storage.get(AtelierCodes.cleCodeValidation(this.slug, code)) : null;
         if (!ticket) {
-            return this._message('msg-code',
-                'Code inconnu pour ce parcours. Si le réseau vient de tomber, passez par la liste des apprenants.');
+            const suffixe = `:atelier:code_${code}`;
+            let cles = [];
+            try { cles = await storage.keys() || []; } catch (_) {}
+            const cle = cles.find(k => k.endsWith(suffixe));
+            ticket = cle ? await storage.get(cle) : null;
+            if (ticket) {
+                this.slug = cle.slice(0, cle.length - suffixe.length);
+                this._remplacerAdresse();
+                await this._chargerIdentite();
+            }
         }
-
-        this._message('msg-code', '');
-        await this._ouvrir(ticket.token, ticket.chapitreId, ticket.questionId, code);
-    },
-
-    /**
-     * Retrouve un code sans connaître le parcours au préalable — le code est une adresse
-     * pure (30 bits d'aléa, cf. atelierCodes.js), le lien vers le parcours n'existe que
-     * dans la clé de stockage qui le porte (slug:atelier:code_XXX). Il faut donc balayer
-     * les clés plutôt que lire une clé connue — même principe que simulation.js.purger().
-     */
-    async _chercherCodeDirect() {
-        const code = AtelierCodes.normaliser(document.getElementById('champ-code-direct').value);
-
-        if (code.length !== AtelierCodes.LONGUEUR_CODE_VALIDATION) {
-            return this._message('msg-code-direct', `Un code de validation compte ${AtelierCodes.LONGUEUR_CODE_VALIDATION} caractères.`);
-        }
-
-        this._message('msg-code-direct', 'Recherche…', 'attente');
-
-        const suffixe = `:atelier:code_${code}`;
-        let cles = [];
-        try { cles = await storage.keys() || []; } catch (_) {}
-        const cle = cles.find(k => k.endsWith(suffixe));
-        const ticket = cle ? await storage.get(cle) : null;
-
         if (!ticket) {
-            return this._message('msg-code-direct', 'Code introuvable.');
+            return this._message('msg-choix', 'Code introuvable. Si le réseau vient de tomber, passez par la liste.');
         }
-
-        this.slug = cle.slice(0, cle.length - suffixe.length);
-        this._remplacerAdresse();
-        await this._chargerIdentite();
-
-        this._message('msg-code-direct', '');
+        this._message('msg-choix', '');
         await this._ouvrir(ticket.token, ticket.chapitreId, ticket.questionId, code);
     },
 
@@ -567,11 +553,14 @@ const SuiviAtelier = {
      */
     _scan() {
         const camera = document.getElementById('scan-camera');
-        camera.hidden = !this._cameraDisponible();
+        const possible = this._cameraDisponible();
+        camera.hidden = !possible;
+        document.getElementById('scan-coller').open = !possible;
         this._message('msg-scan', '');
         this._message('msg-scan-camera', '');   // sinon on revient sur le message du passage précédent
         this._ecran('scan');
-        if (camera.hidden) document.getElementById('champ-charge').focus();
+        // La caméra démarre d'elle-même : « Scanner » a déjà été touché. Le bouton ne sert qu'à la relancer.
+        if (possible) this._demarrerCamera(); else document.getElementById('champ-charge').focus();
     },
 
     _cameraDisponible() {
@@ -612,14 +601,14 @@ const SuiviAtelier = {
     async _ouvrirCharge(chaine) {
         const charge = window.QRCharge?.lire(chaine);
         if (!charge) {
-            this._message('msg-scan', "Ce n'est pas un QRCode de question.");
+            this._message('msg-scan', "Ce n'est pas le QR code d'une question.");
             return false;
         }
 
         const salle = this._salleDuParcours(charge.slug, chaine);
         if (salle === 'ailleurs') return false;   // la page se rouvre sur la salle qui suit ce parcours
         if (salle === null) {
-            this._message(this.flux ? 'msg-scan-camera' : 'msg-scan',
+            this._message(this._zoneMessage(),
                           "Ce parcours n'est pas suivi par les salles de ce téléphone.");
             return false;
         }
@@ -629,13 +618,11 @@ const SuiviAtelier = {
             await this._chargerIdentite();
         }
 
-        this._message('msg-scan', 'Recherche…', 'attente');
+        this._message(this._zoneMessage(), 'Recherche…', 'attente');
         const apprenants = await storage.get(`${this.slug}:teacher:users_list`) || [];
         const token = await QRCharge.resoudre(this.slug, charge.empreinte, apprenants);
         if (!token) {
-            // Le message va dans la zone de la caméra quand elle tourne : celle du
-            // formulaire de collage est sous la vidéo, souvent hors écran sur un téléphone.
-            this._message(this.flux ? 'msg-scan-camera' : 'msg-scan',
+            this._message(this._zoneMessage(),
                           'Apprenant introuvable dans ce parcours.');
             return false;
         }
@@ -658,12 +645,18 @@ const SuiviAtelier = {
      * tourner sans plus rien décoder — image vivante, lecteur mort, aucun signe.
      */
     async _demarrerCamera() {
-        if (this.flux) return;      // déjà en marche : un second flux fuiterait le premier
+        // Déjà en marche, ou en train de démarrer : un second flux fuiterait le premier.
+        if (this.flux || this._demarrage) return;
+        this._demarrage = true;
+        try { await this._ouvrirCamera(); } finally { this._demarrage = false; }
+    },
+
+    async _ouvrirCamera() {
 
         const bouton = document.getElementById('btn-scan-demarrer');
         this._message('msg-scan-camera', 'Préparation…', 'attente');
         if (!await this._chargerDecodeur()) {
-            return this._message('msg-scan-camera', 'Lecteur de QRCode indisponible.');
+            return this._message('msg-scan-camera', 'Lecteur de QR code indisponible.');
         }
 
         const video = document.getElementById('scan-video');
@@ -671,9 +664,15 @@ const SuiviAtelier = {
         const contexte = toile.getContext('2d', { willReadFrequently: true });
 
         try {
-            this.flux = await navigator.mediaDevices.getUserMedia({
+            const flux = await navigator.mediaDevices.getUserMedia({
                 video: { facingMode: 'environment' }
             });
+            // L'écran a pu être quitté pendant la demande d'autorisation : la caméra ne reste pas allumée pour rien.
+            if (document.hidden || document.querySelector('[data-ecran="scan"]').hidden) {
+                flux.getTracks().forEach(piste => piste.stop());
+                return this._message('msg-scan-camera', '');
+            }
+            this.flux = flux;
             video.srcObject = this.flux;
             await video.play();
         } catch (e) {
@@ -681,8 +680,8 @@ const SuiviAtelier = {
             return this._message('msg-scan-camera', "Caméra indisponible : " + e.message);
         }
 
-        if (bouton) bouton.disabled = true;
-        this._message('msg-scan-camera', 'Visez le QRCode de la question.', 'info');
+        bouton.hidden = true;
+        this._message('msg-scan-camera', 'Visez le QR code de la question.', 'info');
 
         const lire = () => {
             if (!this.flux) return;                       // écran quitté
@@ -704,6 +703,7 @@ const SuiviAtelier = {
                         });
                     return;
                 }
+                if (lu?.data) this._message('msg-scan-camera', "Ce n'est pas le QR code d'une question.");
             }
             requestAnimationFrame(lire);
         };
@@ -713,7 +713,7 @@ const SuiviAtelier = {
     _couperCamera() {
         this._lectureEnCours = false;
         const bouton = document.getElementById('btn-scan-demarrer');
-        if (bouton) bouton.disabled = false;
+        if (bouton) bouton.hidden = false;
         if (!this.flux) return;
         this.flux.getTracks().forEach(piste => piste.stop());
         this.flux = null;
@@ -742,7 +742,7 @@ const SuiviAtelier = {
         return document.getElementById('liste-apprenants');
     },
 
-    _choix(conteneur, libelle, detail, action, discret) {
+    _bouton(conteneur, libelle, detail, action, discret) {
         const bouton = document.createElement('button');
         bouton.type = 'button';
         bouton.className = discret ? 'sa-choix sa-choix-discret' : 'sa-choix';
@@ -764,44 +764,15 @@ const SuiviAtelier = {
         conteneur.appendChild(titre);
     },
 
-    /** Niveau 1 — les apprenants du parcours. */
-    async _repli() {
-        this._ecran('repli');
-        const liste = this._niveau('Choisir un apprenant', '', () => this._ecran('code'), () => this._repli());
-        liste.innerHTML = '<p>Chargement…</p>';
-
-        const inscrits = (await storage.get(`${this.slug}:teacher:users_list`) || [])
-            .filter(u => u.type !== 'teacher');
-
-        // 👁 Même règle qu'au tableau de bord : l'apprenant de simulation ne figure dans
-        // une liste À CHOISIR que s'il a réellement quelque chose. Le repli sert à
-        // retrouver un élève quand le QRCode n'a pas pu être lu ; une entrée qui ne
-        // désigne personne n'y a rien à faire.
-        const apprenants = window.Simulation
-            ? await Simulation.masquerSiVide(this.slug, inscrits)
-            : inscrits;
-
-        if (!apprenants.length) {
-            liste.innerHTML = '<p class="sa-message sa-message-erreur">Aucun apprenant dans ce parcours.</p>';
-            return;
-        }
-
-        liste.innerHTML = '';
-        apprenants.forEach(apprenant => {
-            this._choix(liste, apprenant.name || apprenant.id, apprenant.class || '',
-                        () => this._repliChapitres(apprenant));
-        });
-    },
-
     /**
-     * Niveau 2 — les chapitres, lus du parcours et non de la progression : un chapitre
+     * Les chapitres d'un apprenant, lus du parcours et non de la progression : un chapitre
      * jamais ouvert par l'apprenant doit rester atteignable. Les consignes en attente
      * d'AR sont hissées en tête, c'est le geste le plus fréquent.
      */
     async _repliChapitres(apprenant) {
         const nom = apprenant.name || apprenant.id;
         this._ecran('repli');
-        const liste = this._niveau('Choisir un chapitre', nom, () => this._repli(), () => this._repliChapitres(apprenant));
+        const liste = this._niveau('Choisir un chapitre', nom, () => this._choix(), () => this._repliChapitres(apprenant));
         liste.innerHTML = '<p>Chargement…</p>';
 
         const attentes = await this._attentes(apprenant.id);
@@ -817,7 +788,7 @@ const SuiviAtelier = {
         if (attentes.length) {
             this._intertitre(liste, 'Consignes en attente de validation');
             attentes.forEach(attente => {
-                this._choix(liste, `🧾 ${attente.question.title}`, attente.titreChapitre,
+                this._bouton(liste, `🧾 ${attente.question.title}`, attente.titreChapitre,
                     () => this._ouvrir(apprenant.id, attente.chapitreId, attente.question.id,
                                        attente.donnees.codeValidation));
             });
@@ -834,12 +805,12 @@ const SuiviAtelier = {
             const nb = questionsDuChapitre(chapitre, suivi).length;
             const detail = `${nb} question${nb > 1 ? 's' : ''} · `
                 + (suivi ? this._libelleRendu(suivi.submissionStatus) : 'non commencé');
-            this._choix(liste, chapitre.title || chapitre.id, detail,
+            this._bouton(liste, chapitre.title || chapitre.id, detail,
                         () => this._repliQuestions(apprenant, chapitre), true);
         });
     },
 
-    /** Niveau 3 — les questions du chapitre, avec l'état de chacune. */
+    /** Les questions du chapitre, avec l'état de chacune. */
     async _repliQuestions(apprenant, chapitre) {
         const nom = apprenant.name || apprenant.id;
         this._ecran('repli');
@@ -862,9 +833,13 @@ const SuiviAtelier = {
         }
 
         liste.innerHTML = '';
+        if (progression?.chapters?.[chapitre.id] && this._peutSuivre()) {
+            this._bouton(liste, 'Suivi du chapitre', 'Bonus, pénalité, remarque',
+                () => this._suivi(apprenant.id, chapitre.id, nom, chapitre.title || chapitre.id, () => this._repliQuestions(apprenant, chapitre)));
+        }
         questions.forEach(question => {
             const donnees = progression?.chapters?.[chapitre.id]?.questions?.[question.id];
-            this._choix(liste, `${this._pastille(donnees)} ${question.title || question.id}`,
+            this._bouton(liste, `${this._pastille(donnees)} ${question.title || question.id}`,
                         this._libelleEtatQuestion(question, donnees),
                         () => this._ouvrir(apprenant.id, chapitre.id, question.id, null));
         });
@@ -915,6 +890,8 @@ const SuiviAtelier = {
             const configChapitre = parcours?.chapitres?.find(c => String(c.id) === String(chapitreId));
             Object.entries(chapitre.questions || {}).forEach(([questionId, donnees]) => {
                 if (!donnees?.codeValidation || donnees.arSaisiAt) return;
+                // Notée depuis la demande, avec ou sans AR : il n'y a plus rien à valider.
+                if (donnees.manualCorrectionStatus === 'corrected' && (donnees.correctedAt || '') >= (donnees.codeValidationAt || '')) return;
                 const question = configChapitre?.questions?.find(q => q.id === questionId);
                 if (!question) return;
                 attentes.push({
@@ -985,7 +962,8 @@ const SuiviAtelier = {
 
         const proposer = this._doitProposer(origine, estConsigne && modeAtelier);
         this.contexte = { token, chapitreId, questionId, question, code, donnees,
-                          estConsigne, modeAtelier, proposer };
+                          estConsigne, modeAtelier, proposer,
+                          nom: apprenant?.name || token, titreChapitre: chapitre?.title || '', chapitre };
 
         document.getElementById('eval-apprenant').textContent =
             `${apprenant?.name || token}${apprenant?.class ? ' · ' + apprenant.class : ''}`;
@@ -999,6 +977,7 @@ const SuiviAtelier = {
 
         // « Compte rendu » est le vocabulaire du rituel Atelier ; ailleurs c'est une réponse.
         const rituel = estConsigne && modeAtelier && !proposer;
+        this.contexte.rituel = rituel;
         document.getElementById('eval-titre-reponse').textContent =
             rituel ? "Compte rendu de l'apprenant" : "Réponse de l'apprenant";
         // Avant le correctif du 2026-10-05, l'auto-positionnement pouvait remplacer le
@@ -1028,32 +1007,22 @@ const SuiviAtelier = {
         document.getElementById('champ-appreciation').value =
             donnees.teacherComment || donnees.arAppreciation || '';
 
-        // Un seul bouton : générer l'AR enregistre déjà la correction.
-        document.getElementById('btn-ar').hidden = !rituel;
-        document.getElementById('btn-direct').hidden = rituel;
-        // 📱 Écriture mixte : la note part en proposition, et les appréciations du chapitre (qui s'écrivent) se taisent.
-        const btnDirect = document.getElementById('btn-direct');
-        if (btnDirect.dataset.libelle === undefined) btnDirect.dataset.libelle = btnDirect.textContent;
-        btnDirect.textContent = proposer ? '📤 Proposer à XEdu' : btnDirect.dataset.libelle;
+        // 📱 Écriture mixte : la note part en proposition, et le suivi du chapitre (qui s'écrit) se tait.
         this._etatEnregistre(false);
-        const repliAppreciations = document.getElementById('bloc-appreciation-bonus').closest('details');
-        if (repliAppreciations) repliAppreciations.hidden = proposer;
+        document.getElementById('lien-suivi').hidden = proposer || !entreeCopie || !this._peutSuivre();
 
         // Réévaluation : le précédent AR cessera de fonctionner dès que le nouveau sera émis.
         const avis = document.getElementById('eval-deja');
         avis.hidden = !donnees.arHash && donnees.manualCorrectionStatus !== 'corrected';
         if (donnees.arHash) {
             avis.textContent = donnees.arSaisiAt
-                ? 'Cette consigne a déjà été validée par l\'apprenant. Émettre un nouvel AR remplacera les points.'
-                : 'Un AR a déjà été émis et n\'a pas encore été saisi. En émettre un nouveau annulera le précédent.';
+                ? 'Cette consigne a déjà été validée par l\'apprenant. Valider remplacera les points.'
+                : 'Un AR a déjà été donné et n\'a pas encore été saisi. Valider remplacera les points et l\'annulera.';
         } else if (donnees.manualCorrectionStatus === 'corrected') {
             avis.textContent = this._avisDejaCorrigee(donnees);
         }
 
-        this._chargerAppreciationsChapitre(progression, chapitreId);
-
         this._message('msg-eval', '');
-        document.getElementById('eval-autres').hidden = true;
         this._ecran('eval');
         return true;   // la boucle caméra s'en sert pour savoir si elle peut s'arrêter
     },
@@ -1061,7 +1030,7 @@ const SuiviAtelier = {
     /**
      * Un seul passage doit suffire : on montre les autres consignes prêtes du même
      * apprenant — une fois la correction enregistrée, pour ne pas charger l'écran de
-     * notation (sous l'AR à dicter, ou sous le message de la correction directe).
+     * notation.
      */
     async _autresAttentes(token, questionIdCourante, idZone) {
         const zone = document.getElementById(idZone);
@@ -1085,16 +1054,6 @@ const SuiviAtelier = {
         });
     },
 
-    // ------------------------------------------------------------------------
-    // ÉMISSION DE L'AR
-    // ------------------------------------------------------------------------
-
-    /**
-     * L'outil n'écrit PAS teacherScore : il dépose les points dans des champs
-     * d'attente (arPoints / arAppreciation). C'est la saisie de l'AR par l'apprenant
-     * qui les promeut dans le calcul. Sans ce geste, les points ne comptent nulle
-     * part — c'est ce qui rend l'échange obligatoire sans masquer quoi que ce soit.
-     */
     /**
      * Mode effectif du chapitre pour cet apprenant. Même résolution que
      * core/getExamContext.js : le mode figé au premier démarrage prime sur la
@@ -1135,11 +1094,11 @@ const SuiviAtelier = {
         const quand = donnees.correctedAt ? ` le ${this._date(donnees.correctedAt)}` : '';
         const qui = donnees.correctedBy ? ` par ${donnees.correctedBy}` : '';
         return `Question déjà corrigée${quand}${qui}.`
-             + ` Enregistrer remplacera la note et l'appréciation.`;
+             + ` Valider remplacera la note et l'appréciation.`;
     },
 
     // ------------------------------------------------------------------------
-    // CORRECTION DIRECTE — le second chemin, sans rituel
+    // VALIDER
     // ------------------------------------------------------------------------
 
     /**
@@ -1163,7 +1122,8 @@ const SuiviAtelier = {
 
         this._message('msg-eval', 'Enregistrement…', 'attente');
 
-        // Même précaution que _emettre : relecture juste avant écriture.
+        // Relecture juste avant écriture : la progression s'enregistre en objet entier, on réduit la fenêtre pendant
+        // laquelle l'appareil de l'apprenant pourrait écrire.
         const cle = this._cleProgression(token);
         const progression = await storage.get(cle);
         const donnees = progression?.chapters?.[chapitreId]?.questions?.[questionId];
@@ -1171,16 +1131,54 @@ const SuiviAtelier = {
 
         const appreciation = document.getElementById('champ-appreciation').value.trim();
         this._inscrireCorrection(progression, donnees, points, appreciation);
+        // Un AR déjà saisi confirmait l'ancienne note : la nouvelle tranche (AtelierQuestion._etat), sans lui.
+        if (donnees.arSaisiAt) donnees.arSaisiAt = null;
 
         await storage.set(cle, progression);
 
         this.contexte.donnees = donnees;
         document.getElementById('eval-deja').hidden = false;
         document.getElementById('eval-deja').textContent = this._avisDejaCorrigee(donnees);
-        this._message('msg-eval',
-            `Correction enregistrée : ${this._nombre(points)} / ${this._nombre(question.points)}.`, 'info');
+        this._message('msg-eval', '');
         this._etatEnregistre(true);
-        await this._autresAttentes(token, questionId, 'eval-autres');
+        await this._fait(points);
+    },
+
+    /** Corrigé : le résultat, puis de quoi enchaîner selon d'où l'on venait. */
+    async _fait(points) {
+        const c = this.contexte;
+        document.getElementById('fait-titre').textContent =
+            `${c.proposer ? 'Proposé' : 'Corrigé'} : ${this._nombre(points)} sur ${this._nombre(c.question.points)}`;
+        document.getElementById('fait-detail').textContent = `${c.nom} · ${c.question.title || c.question.id}. `
+            + (c.proposer ? 'À valider dans XEdu.' : c.rituel ? 'Il voit ses points en rechargeant sa page.' : '');
+        document.getElementById('fait-ar').hidden = true;
+        document.getElementById('lien-ar').hidden = !c.rituel;
+        this._message('msg-fait', '');
+        this._suite = this._venuDe === 'repli' ? await this._questionSuivante() : null;
+        document.getElementById('btn-suivant').textContent = this._venuDe === 'scan' ? 'Scanner le suivant'
+            : this._suite ? 'Question suivante' : this._venuDe === 'repli' ? 'Retour à la liste' : 'Au suivant';
+        document.getElementById('fait-autres').hidden = true;
+        this._ecran('fait');
+        if (!c.proposer) await this._autresAttentes(c.token, c.questionId, 'fait-autres');
+    },
+
+    _suivant() {
+        if (this._suite) return this._ouvrir(this.contexte.token, this.contexte.chapitreId, this._suite, null);
+        this._quitterQuestion();
+    },
+
+    /** La question à corriger qui suit, dans la copie et le chapitre que l'on parcourt ; null s'il n'y en a plus. */
+    async _questionSuivante() {
+        const { token, chapitreId, questionId, chapitre } = this.contexte;
+        const copie = (await storage.get(this._cleProgression(token)))?.chapters?.[chapitreId];
+        const questions = questionsDuChapitre(chapitre, copie);
+        const i = questions.findIndex(q => q.id === questionId);
+        const suite = [...questions.slice(i + 1), ...questions.slice(0, Math.max(0, i))].find(q => {
+            const d = copie?.questions?.[q.id];
+            return d?.answered && q.correctionType !== 'auto' && !d.arSaisiAt && d.manualCorrectionStatus !== 'corrected'
+                && !(q.correctionType === 'semi' && d.isCorrect === true);
+        });
+        return suite ? suite.id : null;
     },
 
     /**
@@ -1201,100 +1199,199 @@ const SuiviAtelier = {
     },
 
     // ------------------------------------------------------------------------
-    // LES DEUX APPRÉCIATIONS DU CHAPITRE
+    // L'AR, SUR DEMANDE
     // ------------------------------------------------------------------------
-    // Même mécanique pour les deux, d'où le paramétrage par APPRECIATIONS_CHAPITRE
-    // plutôt qu'une paire de fonctions recopiée.
 
-    _chargerAppreciationsChapitre(progression, chapitreId) {
-        const chapitre = progression?.chapters?.[chapitreId];
-        let dejaEcrit = false;
-        APPRECIATIONS_CHAPITRE.forEach((appreciation) => {
-            const existant = chapitre?.[appreciation.cle] || '';
-            document.getElementById(`champ-${appreciation.ids}`).value = existant;
-            // Déplié d'office s'il y a déjà quelque chose à lire : on ne cache pas un mot déjà écrit.
-            document.getElementById(`bloc-${appreciation.ids}`).hidden = !existant;
-            if (existant) dejaEcrit = true;
-            this._message(`msg-${appreciation.ids}`, '');
-        });
-        const repli = document.getElementById('bloc-appreciation-bonus').closest('details');
-        if (repli) repli.open = dejaEcrit;
-    },
-
-    async _enregistrerAppreciationChapitre(appreciation) {
-        if (!this.contexte) return;
-        const { token, chapitreId } = this.contexte;
-        const msg = `msg-${appreciation.ids}`;
-
-        this._message(msg, 'Enregistrement…', 'attente');
-
-        const cle = this._cleProgression(token);
-        const progression = await storage.get(cle);
-        const chapitre = progression?.chapters?.[chapitreId];
-        if (!chapitre) return this._message(msg, 'Progression introuvable — réessayez.');
-
-        chapitre[appreciation.cle] = document.getElementById(`champ-${appreciation.ids}`).value.trim();
-        // `updatedAt` N'EST PAS TOUCHÉ : cette date est réservée aux actions de l'APPRENANT,
-        // c'est d'elle que le tableau de bord tire « Dernière activité » (même règle que dans
-        // teacherDashboard.updateSubmissionStatus). L'écrire ici faisait passer la saisie du
-        // formateur pour du travail de l'élève.
-        await storage.set(cle, progression);
-
-        this._message(msg, 'Appréciation enregistrée.', 'info');
-    },
-
-    async _emettre() {
-        if (!this.contexte) return;
-        const { token, chapitreId, questionId, question, estConsigne, modeAtelier } = this.contexte;
-
-        // Le bouton AR est masqué hors rituel, mais la touche Entrée soumet quand même le
-        // formulaire : sans cette garde, une question ordinaire déclencherait un AR.
-        if (!(estConsigne && modeAtelier) || this.contexte.proposer) return this._enregistrerDirect();
-
-        const points = this._lirePoints(question.points);
-        if (points === null) return;
-        if (points > AtelierCodes.POINTS_MAX) {
-            return this._message('msg-eval', `Le format d'AR ne porte que ${AtelierCodes.POINTS_MAX} points au maximum.`);
+    /**
+     * Un accusé de réception pour la note qui vient d'être validée, à dicter ou à recopier sur un carnet. Il garde la
+     * date de la correction : côté apprenant, un AR dont correctedAt ne dépasse pas arEmisAt rouvre le champ de saisie
+     * (AtelierQuestion._etat) ; une correction ultérieure, plus récente, tranche sans lui.
+     */
+    async _donnerAR() {
+        const { token, chapitreId, questionId } = this.contexte;
+        const lien = document.getElementById('lien-ar');
+        lien.disabled = true;
+        this._message('msg-fait', 'Un instant…', 'attente');
+        try {
+            const cle = this._cleProgression(token);
+            const progression = await storage.get(cle);
+            const donnees = progression?.chapters?.[chapitreId]?.questions?.[questionId];
+            const points = donnees?.teacherScore;
+            if (typeof points !== 'number') return this._message('msg-fait', 'Correction introuvable : revoyez-la, puis validez.');
+            if (points > AtelierCodes.POINTS_MAX) {
+                return this._message('msg-fait', `Un AR ne porte que ${AtelierCodes.POINTS_MAX} points au maximum : la note, elle, est enregistrée.`);
+            }
+            const ar = AtelierCodes.genererAR(points);
+            donnees.arPoints = points;
+            donnees.arAppreciation = donnees.teacherComment || '';
+            donnees.arHash = await AtelierCodes.condensat(ar);
+            donnees.arEmisAt = donnees.correctedAt || new Date().toISOString();
+            donnees.arEmisPar = this.formateur;
+            donnees.arSaisiAt = null;
+            await storage.set(cle, progression);
+            // L'AR en clair, pour les surfaces formateur : réémission d'un AR perdu, et vérification d'un code recopié
+            // sur un carnet des mois plus tard.
+            await storage.set(AtelierCodes.cleAR(this.slug, token, chapitreId, questionId),
+                { ar, points, emisAt: donnees.arEmisAt, emisPar: this.formateur });
+            document.getElementById('ar-code').textContent = AtelierCodes.formater(ar);
+            document.getElementById('fait-ar').hidden = false;
+            lien.hidden = true;
+            this._message('msg-fait', '');
+        } catch (e) {
+            this._message('msg-fait', 'AR non enregistré : ' + (e.message || e));
+        } finally {
+            lien.disabled = false;
         }
+    },
 
-        this._message('msg-eval', 'Émission…', 'attente');
+    // ------------------------------------------------------------------------
+    // LE SUIVI DU CHAPITRE — bonus, pénalité, remarque
+    // ------------------------------------------------------------------------
 
-        // Relecture juste avant écriture : la progression s'enregistre en objet entier,
-        // on réduit la fenêtre pendant laquelle l'appareil de l'apprenant pourrait écrire.
-        const cle = this._cleProgression(token);
-        const progression = await storage.get(cle);
-        const donnees = progression?.chapters?.[chapitreId]?.questions?.[questionId];
-        if (!donnees) return this._message('msg-eval', 'Progression introuvable — réessayez.');
+    /** Un téléphone dont les corrections sont à valider n'écrit pas dans la copie : pas de suivi pour lui. */
+    _peutSuivre() {
+        return !this.agent || SessionAgent.aLeGeste(this.agent, 'atelier');
+    },
 
-        const ar = AtelierCodes.genererAR(points);
-        const appreciation = document.getElementById('champ-appreciation').value.trim();
+    async _suivi(token, chapitreId, nom, titreChapitre, retour) {
+        this._quitterSuivi = retour;
+        this._suiviDe = { token, chapitreId };
+        document.getElementById('suivi-apprenant').textContent = nom;
+        document.getElementById('suivi-chapitre').textContent = titreChapitre;
+        this._message('msg-suivi', '');
+        this._ecran('suivi');
+        await this._remplirSuivi();
+    },
 
-        // La correction est inscrite d'abord, l'AR ensuite, avec la MÊME date : côté
-        // apprenant, un AR dont correctedAt ne dépasse pas arEmisAt garde le champ de saisie
-        // (AtelierQuestion._etat) ; une correction directe ultérieure, plus récente, tranche.
-        this._inscrireCorrection(progression, donnees, points, appreciation);
-        const maintenant = donnees.correctedAt || new Date().toISOString();
+    async _remplirSuivi() {
+        const { token, chapitreId } = this._suiviDe;
+        const chapitre = (await storage.get(this._cleProgression(token)))?.chapters?.[chapitreId] || {};
+        const texte = chapitre.coursePenaltyComment || '';
+        const auto = (texte.match(/⟦Auto : [^⟧]*⟧/g) || []).map(b => Bareme.sansMarqueurs(b)).join('\n');
+        const manuel = Bareme.partieManuelle(texte);
+        this._suiviDe.modifie = false;
+        document.getElementById('suivi-deja').hidden = !auto && !manuel;
+        document.getElementById('suivi-auto').hidden = !auto;
+        document.getElementById('suivi-auto').textContent = 'Écrit par XEdu : ' + auto;
+        document.getElementById('suivi-manuel').hidden = !manuel;
+        document.getElementById('suivi-manuel').textContent = manuel;
+        document.getElementById('lien-suivi-modifier').hidden = !manuel;
+        document.getElementById('suivi-label').textContent = 'Ajouter une remarque';
+        const champ = document.getElementById('champ-suivi');
+        champ.value = '';
+        champ.maxLength = 500;
+        this._phrases();
 
-        donnees.arPoints = points;
-        donnees.arAppreciation = appreciation;
-        donnees.arHash = await AtelierCodes.condensat(ar);
-        donnees.arEmisAt = maintenant;
-        donnees.arEmisPar = this.formateur;
-        donnees.arSaisiAt = null;   // un nouvel AR annule la saisie précédente
+        const generale = String(chapitre.globalComment || '').trim();
+        document.getElementById('suivi-generale').hidden = !generale;
+        document.getElementById('suivi-generale-texte').textContent = generale;
 
-        await storage.set(cle, progression);
+        const p = await this._penalite(chapitre, chapitreId);
+        document.getElementById('suivi-points').hidden = !!p.sans;
+        document.getElementById('suivi-points-saisie').hidden = p.valeur === null;
+        document.getElementById('champ-bonus').value = p.valeur === null ? '' : p.valeur;
+        document.getElementById('suivi-points-note').textContent = p.note;
+        this._suiviDe.bonus = p.valeur;
+    },
 
-        // L'AR en clair, pour les surfaces formateur : réémission d'un AR perdu,
-        // et vérification d'un code recopié sur un carnet des mois plus tard.
-        await storage.set(AtelierCodes.cleAR(this.slug, token, chapitreId, questionId), {
-            ar, points, emisAt: maintenant, emisPar: this.formateur
+    /**
+     * Le bonus ou la pénalité en cours. Tant que rien n'est saisi, XEdu le calcule (correctionModal.penaliteAutomatique) :
+     * −2 si un cours obligatoire n'est pas lu, les sorties de page, l'effet des tentatives. Ce dernier demande de renoter
+     * chaque tentative : il n'est pas refait ici, et la valeur se règle alors dans XEdu — jamais un nombre à peu près juste.
+     */
+    async _penalite(chapitre, chapitreId) {
+        const config = (await storage.get(`${this.slug}:config:chapter_config`))?.[chapitreId] || {};
+        const mode = chapitre.frozenChapterMode || config.chapterMode;
+        if (mode === 'entrainement') return { sans: true, valeur: null, note: '' };
+        const saisie = typeof chapitre.coursePenalty === 'number' ? chapitre.coursePenalty : null;
+        if (chapitre.validatedAt) {
+            return { valeur: null, note: `${saisie === null ? '' : `${this._signe(saisie)} sur la note. `}La correction est publiée : les points se changent dans XEdu.` };
+        }
+        if (saisie !== null) return { valeur: saisie, note: 'Valeur saisie par le formateur.' };
+        if ((Number(chapitre.tentative) || 1) > 1 || (chapitre.tentativesPassees || []).length) {
+            return { valeur: null, note: 'XEdu calcule ces points d\'après les tentatives : ils se changent dans XEdu.' };
+        }
+        const publie = (await this._chapitres()).find(c => String(c.id) === String(chapitreId));
+        const nonLu = mode !== 'consigne' && (publie?.courses || [])
+            .some(c => c.requiresValidation && chapitre.questions?.[`course_${c.index}`]?.isCorrect !== true);
+        const valeur = (nonLu ? -2 : 0) + Bareme.sortiesPage(chapitre).valeur;
+        return { valeur, note: `${valeur ? `${this._signe(valeur)} : calculé par XEdu${nonLu ? ', cours pas encore lu' : ''}. ` : ''}Si vous changez ces points, XEdu ne les recalcule plus.` };
+    },
+
+    _signe(n) { return `${n > 0 ? '+' : ''}${this._nombre(n)} point${Math.abs(n) >= 2 ? 's' : ''}`; },
+
+    _phrases() {
+        let phrases = [];
+        try { phrases = JSON.parse(localStorage.getItem(CLE_PHRASES)) || []; } catch (_) { /* stockage refusé */ }
+        const zone = document.getElementById('suivi-phrases');
+        zone.innerHTML = '';
+        phrases.forEach(phrase => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.textContent = phrase;
+            b.addEventListener('click', () => {
+                const champ = document.getElementById('champ-suivi');
+                champ.value = (champ.value.trim() ? champ.value.trim() + ', ' : '') + phrase;
+            });
+            zone.appendChild(b);
         });
+        zone.hidden = this._suiviDe.modifie || !phrases.length;
+        return phrases;
+    },
 
-        document.getElementById('ar-code').textContent = AtelierCodes.formater(ar);
-        document.getElementById('ar-points').textContent =
-            `${this._nombre(points)} / ${this._nombre(question.points)}`;
-        this._ecran('ar');
-        await this._autresAttentes(token, questionId, 'ar-autres');
+    /** « Modifier » : le texte du formateur entier dans le champ ; celui de XEdu n'y est pas, il n'est donc jamais abîmé. */
+    _modifierSuivi() {
+        this._suiviDe.modifie = true;
+        const champ = document.getElementById('champ-suivi');
+        champ.removeAttribute('maxlength');
+        champ.value = document.getElementById('suivi-manuel').textContent;
+        document.getElementById('suivi-label').textContent = 'Modifier le texte';
+        document.getElementById('suivi-manuel').hidden = true;
+        document.getElementById('lien-suivi-modifier').hidden = true;
+        document.getElementById('suivi-phrases').hidden = true;
+        this._message('msg-suivi', '');
+        champ.focus();
+    },
+
+    async _enregistrerSuivi() {
+        const { token, chapitreId, modifie, bonus } = this._suiviDe;
+        const saisi = document.getElementById('champ-suivi').value.trim();
+        const champBonus = document.getElementById('champ-bonus');
+        const brut = champBonus.value.trim();
+        const change = bonus !== null && (brut === '' || Number(brut) !== bonus);
+        if (change && (brut === '' || !(Math.abs(Number(brut)) <= 20))) {
+            return this._message('msg-suivi', 'Les points vont de −20 à +20.');
+        }
+        if (!saisi && !modifie && !change) return this._message('msg-suivi', 'Rien à enregistrer : écrivez une remarque ou changez les points.');
+
+        this._message('msg-suivi', 'Enregistrement…', 'attente');
+        try {
+            const cle = this._cleProgression(token);
+            const progression = await storage.get(cle);   // relue juste avant d'écrire
+            const chapitre = progression?.chapters?.[chapitreId];
+            if (!chapitre) return this._message('msg-suivi', 'Copie introuvable : réessayez.');
+            const texte = chapitre.coursePenaltyComment || '';
+            if (modifie) {
+                const auto = (texte.match(/⟦Auto : [^⟧]*⟧/g) || []).join('\n');
+                chapitre.coursePenaltyComment = [auto, saisi].filter(Boolean).join('\n');
+            } else if (saisi) {
+                const jour = new Date().toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' });
+                chapitre.coursePenaltyComment = [texte.trimEnd(), saisi.includes(jour) ? saisi : `${saisi} (${jour})`].filter(Boolean).join('\n');
+            }
+            if (change) chapitre.coursePenalty = Number(brut);
+            // Sans cette date, la page de l'apprenant restée ouverte effacerait ce qui vient d'être écrit. `updatedAt`
+            // n'est pas touché : c'est la dernière activité de l'apprenant.
+            ProgressManager.marquerActionFormateur(chapitre);
+            await storage.set(cle, progression);
+        } catch (e) {
+            return this._message('msg-suivi', 'Non enregistré : ' + (e.message || e));
+        }
+        if (saisi && !modifie && saisi.length <= 80) {
+            const phrases = [saisi, ...this._phrases().filter(x => x.toLowerCase() !== saisi.toLowerCase())].slice(0, 6);
+            try { localStorage.setItem(CLE_PHRASES, JSON.stringify(phrases)); } catch (_) { /* stockage refusé */ }
+        }
+        await this._remplirSuivi();
+        this._message('msg-suivi', 'Enregistré.', 'info');
     },
 
     // ------------------------------------------------------------------------
