@@ -109,13 +109,11 @@
         .sa-grand small { display: block; font-weight: 400; font-size: 0.9rem; color: #d6e8f5; margin-top: 0.1rem; }
         /* Un lien reste une cible large : 44 px de haut. */
         .sa-lien-centre { display: block; width: 100%; min-height: 44px; padding: 0.5rem; font-size: 0.95rem; text-align: center; }
-        #choix-titre { margin-top: 1rem; }
         /* Par parcours / Par apprenant : deux moitiés, celle qu'on regarde en blanc. */
         .sa-onglets { display: flex; gap: 4px; padding: 4px; margin: 0.75rem 0; border-radius: 10px; background: #d3e2ee; }
         .sa-onglets button { flex: 1; min-height: 44px; border: none; border-radius: 8px; background: none; color: #34495e;
                              font-size: 0.95rem; cursor: pointer; }
         .sa-onglets button[aria-pressed="true"] { background: white; color: #1b4f72; font-weight: 700; }
-        #champ-nom { margin-bottom: 0.75rem; }
         /* Une ligne et ce qui y attend : orange, l'apprenant attend une validation ; bleu, une copie est à corriger. */
         .sa-choix.sa-compte { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 56px; }
         .sa-compte > span:first-child { min-width: 0; overflow-wrap: anywhere; }
@@ -145,6 +143,49 @@
         .sa-phrases button, .sa-pas { min-height: 44px; border: none; border-radius: 8px; background: #d9e8f3; color: #1b4f72;
                                       font-size: 0.95rem; font-weight: 600; padding: 0 0.85rem; cursor: pointer; }
         .sa-pas { min-width: 48px; font-size: 1.4rem; }
+
+        /* ── Le premier écran : des cartes blanches sur le fond de l'appli (maquette du 27/12/2026). */
+        .ecran button { font-family: inherit; }
+        .co-haut, .co-barre { display: flex; align-items: center; gap: 8px; }
+        .co-haut svg, .co-loupe svg, .co-rang > svg { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+        .co-scan { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; margin: 0; padding: 0 12px; border-radius: 12px; }
+        .co-icone { flex: none; display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 1px solid #cbdce8; border-radius: 12px; background: white; color: #1b4f72; cursor: pointer; }
+        .co-icone[aria-expanded="true"] { background: #d9e8f3; }
+        #form-code { margin: 0.75rem 0 0; border: 1px solid #cbdce8; border-radius: 12px; box-shadow: none; }
+        .co-barre { margin: 0.9rem 0 0.75rem; }
+        .co-barre .sa-onglets { flex: 1; margin: 0; padding: 3px; border-radius: 12px; }
+        .co-barre .sa-onglets button { border-radius: 9px; min-height: 42px; }
+        .co-barre .sa-champ { flex: 1; min-width: 0; min-height: 48px; padding: 0 0.9rem; border-color: #cbdce8; border-radius: 12px; }
+        .co-barre .sa-champ:focus { outline: 2px solid #1b4f72; outline-offset: -1px; }
+        .co-loupe { flex: none; display: grid; place-items: center; width: 44px; height: 48px; padding: 0; border: none; background: none; color: #1b4f72; cursor: pointer; }
+        #choix-titre { margin: 1rem 0.25rem 0; font-size: 1.1rem; color: #14242f; }
+        .co-carte { background: white; border: 1px solid #cbdce8; border-radius: 12px; overflow: hidden; }
+        .co-rang { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 66px; margin: 0; padding: 12px; border: none; border-radius: 0; background: none; color: #14242f; text-align: left; cursor: pointer; }
+        .co-rang + .co-rang { border-top: 1px solid #e1ebf2; }
+        .co-rang:active { background: #eef4f8; }
+        .co-rang > span:not(.co-initiales) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .co-rang strong { display: block; font-size: 0.95rem; font-weight: 600; }
+        .co-rang > svg { width: 18px; height: 18px; color: #7c93a5; stroke-width: 2; }
+        .co-initiales { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; font-size: 14px; font-weight: 700; }
+        .co-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; }
+        .co-tag { border-radius: 6px; padding: 2px 7px; background: #e5f0f7; color: #1b4f72; font-size: 12.5px; font-weight: 500; }
+        .co-tag-urgent { background: #fdebdc; color: #a04000; }
+        .co-tag-fait { background: #e4f5ea; color: #17683a; }
+        .co-plus { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 0 0.25rem; color: #4f6070; font-size: 0.85rem; }
+        .co-plus:empty, .co-aide:empty { display: none; }
+        .co-plus .sa-lien, .co-aide .sa-lien { display: inline-block; margin: 0; padding: 0; min-height: 40px; font-size: 0.85rem; font-weight: 600; text-decoration: none; }
+        .co-aide { margin: 0.25rem; color: #4f6070; font-size: 0.85rem; }
+        /* Hors parcours : une zone teintée, d'un bord à l'autre et jusqu'aux onglets du bas. */
+        .co-hors { margin: 0.75rem -0.75rem -0.75rem; padding: 0.9rem 0.75rem 0.75rem; background: #d9e8f3; border-top: 1px solid #c3d8e7; }
+        .co-hors h2 { display: flex; align-items: center; gap: 8px; margin: 0 0.25rem 0.65rem; font-size: 1rem; color: #1b4f72; }
+        .co-hors h2 span { padding: 1px 8px; border-radius: 8px; background: white; font-size: 13px; }
+        .co-hors h2 span:empty { display: none; }
+        .co-hors .sa-bouton { margin-top: 0.75rem; }
+        .co-hors .co-carte > p { margin: 0; font-size: 0.9rem; }
+        .co-hors .co-carte.co-mot { padding: 0.9rem; }
+        body:has(#hors:not([hidden])) .ecran[data-ecran="choix"]:not([hidden]) { display: flex; flex-direction: column; min-height: calc(100dvh - var(--ba-haut) - var(--ba-bas) - 1.5rem); }
+        body:has([data-ecran="choix"]:not([hidden]) #hors:not([hidden])) { padding-bottom: calc(var(--ba-bas) + env(safe-area-inset-bottom)); }
+        #hors:not([hidden]) { flex: 1; }
     </style>
 </head>
 <body>
@@ -177,12 +218,17 @@
     <!-- ── Le premier écran : scanner, ou choisir (27/12/2026) ───────────────── -->
     <!-- Un seul scan, à l'écran de l'apprenant comme sur une feuille : c'est le même QR. Le code de validation est le
          secours, sous le scan. Sans caméra (XEdu de bureau, adresse locale), c'est lui qui vient en premier : _choix.
-         La liste : par parcours ou par apprenant, ce qui attend d'abord ; ce qui n'y est pas est dit dessous. -->
-    <section class="ecran sa-carte" data-ecran="choix" hidden>
-        <button type="button" class="sa-bouton sa-grand lien-scan" id="btn-scanner">Scanner un QR code
-            <small>écran de l'apprenant ou feuille</small></button>
-        <button type="button" class="sa-lien sa-lien-centre" id="lien-code" aria-controls="form-code">Saisir un code</button>
-        <form id="form-code" hidden>
+         La liste : par parcours ou par apprenant, ce qui attend d'abord ; ce qui n'y est pas est dit dessous.
+         Présentation : XSpro/docs/maquettes/hors-parcours.png. -->
+    <section class="ecran" data-ecran="choix" hidden>
+        <div class="co-haut">
+            <button type="button" class="sa-bouton co-scan lien-scan" id="btn-scanner" title="L'écran de l'apprenant ou sa feuille">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 4h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM5 14h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1zM14 14h2v2M20 14v2M14 20h2M20 20h-1"/></svg>
+                Scanner un QR code</button>
+            <button type="button" class="co-icone" id="lien-code" aria-controls="form-code" aria-expanded="false" aria-label="Saisir un code" title="Saisir un code">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14a2.5 2.5 0 0 1 2.5 2.5v7a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5v-7A2.5 2.5 0 0 1 5 6zM6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M8 14h8"/></svg></button>
+        </div>
+        <form id="form-code" class="sa-carte" hidden>
             <label class="sa-label" for="champ-code">Code de validation de l'apprenant</label>
             <input type="text" id="champ-code" class="sa-champ sa-champ-code"
                    placeholder="XXX-XXX" maxlength="9" autocomplete="off"
@@ -192,16 +238,28 @@
         </form>
         <div class="sa-message" id="msg-choix" role="status"></div>
 
-        <div class="sa-onglets" id="choix-vues" role="group" aria-label="Présenter la liste">
-            <button type="button" data-vue="parcours">Par parcours</button>
-            <button type="button" data-vue="apprenants">Par apprenant</button>
-        </div>
         <h2 id="choix-titre" hidden></h2>
-        <input type="search" id="champ-nom" class="sa-champ" placeholder="Chercher un nom" aria-label="Chercher un nom"
-               autocomplete="off" spellcheck="false" hidden>
+        <!-- La loupe déploie la recherche à la place des deux onglets ; la croix les rend. -->
+        <div class="co-barre">
+            <div class="sa-onglets" id="choix-vues" role="group" aria-label="Présenter la liste">
+                <button type="button" data-vue="parcours">Par parcours</button>
+                <button type="button" data-vue="apprenants">Par apprenant</button>
+            </div>
+            <input type="search" id="champ-nom" class="sa-champ" placeholder="Chercher un nom" aria-label="Chercher un nom"
+                   autocomplete="off" spellcheck="false" hidden>
+            <button type="button" class="co-loupe" id="btn-chercher" aria-label="Chercher"></button>
+        </div>
         <div id="liste-choix"></div>
-        <p class="sa-note" id="choix-manque"></p>
-        <p class="sa-note" id="choix-lu"></p>
+        <p class="sa-note co-plus" id="choix-manque"></p>
+        <p class="sa-note co-aide" id="choix-aide"></p>
+        <p class="sa-note co-plus" id="choix-lu"></p>
+
+        <!-- Les activités hors parcours du fichier de cette salle (lot 4) : mesApprenants.js les relève et les ouvre. -->
+        <section id="hors" class="co-hors" aria-labelledby="hors-titre" hidden>
+            <h2 id="hors-titre">Hors parcours <span id="hors-nombre"></span></h2>
+            <div id="hors-liste"></div>
+            <p class="sa-note co-plus" id="hors-manque"></p>
+        </section>
     </section>
 
     <!-- ── Scan d'un QRCode de question ─────────────────────────────────────── -->

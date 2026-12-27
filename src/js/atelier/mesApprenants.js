@@ -12,6 +12,9 @@
 //   colonnes lues par extraire(), jamais le fichier, ni ses jetons ni la clé de sa salle ; la clé des remarques y est non
 //   extractible. « Oublier ce fichier » l'efface.
 //   localStorage « xedu_suivi_v1 » en garde le nom, l'identité et la date, pour l'accueil (appliXedu.js).
+// - HORS PARCOURS (lot 4 de docs/etude-correction-au-telephone.md) : « Correction » ouvre ici une activité (#act=…&cl=…), ses élèves
+//   puis la remarque de chacun. Elle en lit la liste dans localStorage « xedu_hors_parcours_v1 » (publier) : intitulés,
+//   classes et nombres, aucun nom d'apprenant.
 // - LES RÈGLES ET LES TEXTES sont ceux de XEdu au bureau : reglesSuivi.js, produit depuis XSpro. Ne rien recopier ici.
 // ============================================================================
 (function () {
@@ -31,6 +34,8 @@
         livre: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/>',
         rond: '<circle cx="12" cy="12" r="8"/>',
         plume: '<path d="M4 5h16v11H11l-5 4v-4H4z"/><path d="M12 8v5M9.5 10.5h5"/>',
+        suite: '<path d="M9 5l7 7-7 7"/>',
+        loupe: '<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',
         cadenas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
     };
     // état d'un apprenant ou d'une classe, puis d'une ligne : [dessin, couleur] ; les textes viennent des règles de XEdu
@@ -66,9 +71,12 @@
             .replace(/<br\s*\/?>/gi, '\n')
             .trim();
 
-    const CLE_RESUME = 'xedu_suivi_v1';
+    const CLE_RESUME = 'xedu_suivi_v1',
+        CLE_HORS = 'xedu_hors_parcours_v1';
     let base = null,
         cl = null,
+        act = null, // l'activité dont on fait le tour, ouverte depuis « Correction »
+        brouillons = {}, // { <fichier|activité|apprenant> : texte commencé, pas envoyé }
         el = null,
         filtre = 'tous',
         bilan = false,
@@ -362,7 +370,7 @@
     // ── D'un apprenant à l'autre : la barre qui reste en haut (‹ nom ›), le glissement du doigt, et les pastilles.
     // Pour le conseil, toute la classe ; dans une fiche, ceux que montrait la liste (filtre, recherche).
     function suite() {
-        const l = conseil ? deClasse() : retenus();
+        const l = act ? deActivite() : conseil ? deClasse() : retenus();
         return l.some((e) => String(e.id) === el) ? l : deClasse();
     }
     const voisin = (pas) => {
@@ -372,7 +380,7 @@
     function barre(e) {
         const l = suite(),
             i = l.indexOf(e),
-            choisis = !conseil && l.length < deClasse().length;
+            choisis = !conseil && !act && l.length < deClasse().length;
         const pas = (n, signe, mot) =>
             `<button class="pas" data-v="${n}" aria-label="${mot}${voisin(n) ? ' : ' + esc(voisin(n).nomv) : ''}" ${voisin(n) ? '' : 'disabled'}>${signe}</button>`;
         return `<div class="nav">${pas(-1, '‹', 'Précédent')}<button class="qui" data-p="1" aria-haspopup="dialog"><h2>${esc(e.nomv)} ▾</h2><small>${i + 1} sur ${l.length}${choisis ? (filtre === 'tous' ? ' trouvés' : ' · ' + esc(FI[filtre][0])) : ''}</small></button>${pas(1, '›', 'Suivant')}</div>`;
@@ -383,7 +391,7 @@
     };
     function pastilles() {
         const de = (q) =>
-            deClasse()
+            (act ? deActivite() : deClasse())
                 .filter((e) => trouve(e, q))
                 .map(
                     (e) =>
@@ -414,7 +422,7 @@
         const ouvert = bilan,
             b = $('#bil'),
             auBilan = ouvert && b && b.getBoundingClientRect().top < innerHeight / 2;
-        aller({ cl, el: id, conseil }, true);
+        aller({ cl, el: id, conseil, act }, true);
         if (!ouvert) return;
         bilan = true;
         rendre();
@@ -454,20 +462,24 @@
     const titreDe = (r) => (base.lignes.find((l) => String(l.idActivite) === r.idActivite) || {}).titre || 'Activité retirée';
     function remarques(e) {
         if (!R.disponible()) return '';
-        return `${activites(e).length ? `<div class="act"><button data-q="${esc(e.id)}">+ Remarque</button></div>` : ''}${R.liste(e.id)
+        return `${activites(e).length ? `<div class="act"><button data-q="${esc(e.id)}">+ Remarque</button></div>` : ''}${envoyees(R.liste(e.id))}`;
+    }
+    const envoyees = (l) =>
+        l
             .map((r) => {
                 const [t, c] = dit(r),
                     libre = ['aEnvoyer', 'attente', 'refus'].includes(r.etat);
-                return `<div class="rq"><p>${esc(r.texte)}</p><p class="s">${esc(titreDe(r))}${r.champ === 'appreciation' ? ' · Appréciation' : ''}</p><p class="s"><span class="${c}">${esc(t)}</span></p>${libre ? `<button class="lien" data-qm="${r.id}">Modifier</button><button class="lien" data-qs="${r.id}">Supprimer</button>` : ''}</div>`;
+                return `<div class="rq"><p>${esc(r.texte)}</p>${act && r.champ !== 'appreciation' ? '' : `<p class="s">${esc(titreDe(r))}${r.champ === 'appreciation' ? ' · Appréciation' : ''}</p>`}<p class="s"><span class="${c}">${esc(t)}</span></p>${libre ? `<button class="lien" data-qm="${r.id}">Modifier</button><button class="lien" data-qs="${r.id}">Supprimer</button>` : ''}</div>`;
             })
-            .join('')}`;
-    }
+            .join('');
     // Seule la zone des remarques est refaite : une saisie, une recherche, le défilement restent.
     function majRemarques() {
-        if (!base || conseil) return;
+        if (!base) return;
+        publier();
+        if (conseil) return;
         const e = el && base.eleves.find((x) => String(x.id) === el);
-        if (e && $('#rq')) $('#rq').innerHTML = remarques(e);
-        else if ($('#rg')) $('#rg').innerHTML = rangees();
+        if (e && $('#rq')) $('#rq').innerHTML = act ? envoyeesIci(e) : remarques(e);
+        else if ($('#rg')) $('#rg').innerHTML = act ? tour() : rangees();
     }
     // Ses activités sur la période, une fois chacune : les dernières utilisées dans la classe, celles en cours, les autres.
     // Aucune n'est connue de l'appli : attitude, projet ou parcours, elles viennent du fichier.
@@ -539,9 +551,7 @@
             const x = l.find((k) => String(k.idActivite) === act);
             let texte = t.value.trim();
             if (!x || !texte) return void ($('#re').textContent = x ? 'Écrivez la remarque, ou touchez une phrase.' : 'Choisissez l’activité.');
-            // La date du jour, pour le suivi seulement : une appréciation ne se date pas.
-            const jour = jma(base.jour).slice(0, 5);
-            if (!r && champ === 'suiviEvaluations' && !texte.includes(jour)) texte += ` (${jour})`;
+            if (!r && champ === 'suiviEvaluations') texte = datee(texte);
             R.retenir(c, act, champ);
             R.ecrire({ ...(r ? { id: r.id } : {}), idEleve: id, idJournal: String(x.idJournal), idActivite: act, champ, texte });
             dlg.close();
@@ -552,6 +562,127 @@
         dlg.showModal();
         dlg.scrollTop = 0;
     }
+    // La date du jour, pour le suivi seulement : une appréciation ne se date pas.
+    const datee = (texte) => {
+        const jour = jma(base.jour).slice(0, 5);
+        return texte.includes(jour) ? texte : `${texte} (${jour})`;
+    };
+
+    // ── Le tour de la classe sur une activité hors parcours : ouvert depuis « Correction », qui en montre la liste.
+    // Une remarque dans « Suivi des évaluations », rien d'autre : ni note, ni appréciation. On ajoute ; ce qui est déjà écrit
+    // se corrige dans XEdu.
+    const HORS = 'suiviEvaluations';
+    const deLActivite = (l) => String(l.idActivite) === act && !S.estLigneParcours(l);
+    const ligneDe = (e) =>
+        siennes(e)
+            .filter(deLActivite)
+            .sort((a, b) => String(b.dateDiffusion || '').localeCompare(String(a.dateDiffusion || '')))[0];
+    const deActivite = () => deClasse().filter(ligneDe);
+    // Le texte porte-t-il la date du jour ? « 27/12 », « 27/12/2026 », pas « 27/12/2025 ».
+    const duJour = (texte) => {
+        const [j, m, a] = jma(base.jour).split('/');
+        return new RegExp(`(^|\\D)${j}/${m}(?!/(?!${a}|${a.slice(2)}(?!\\d))|\\d)`).test(txt(texte));
+    };
+    const envoyeeCeJour = (r) => r.champ === HORS && r.etat !== 'refus' && new Date(r.le).toLocaleDateString('sv') === base.jour.slice(0, 10);
+    const lignesEcrites = (l) =>
+        txt(l[HORS])
+            .replace(/🔗/g, '')
+            .split('\n')
+            .map((x) => x.trim())
+            .filter(Boolean);
+    const deSaMain = (e) => R.liste(e.id).filter((r) => r.idActivite === act);
+    const faitCeJour = (e) => duJour(ligneDe(e)[HORS]) || deSaMain(e).some(envoyeeCeJour);
+
+    /** Pour « Correction » : les activités hors parcours du fichier, par classe, et où en est le tour du jour. */
+    function publier() {
+        if (!base || !base.lu.idDocument) return;
+        const classeDe = new Map(base.eleves.map((e) => [String(e.id), String(e.idClasse)])),
+            noms = new Map(base.classes.map((c) => [String(c.idClasse), txt(c.classe)])),
+            ici = new Set(R.liste().filter(envoyeeCeJour).map((r) => r.idEleve + '|' + r.idActivite)),
+            m = new Map();
+        for (const l of base.lignes) {
+            const e = String(l.idEleve),
+                c = classeDe.get(e),
+                a = String(l.idActivite);
+            if (!noms.has(c) || Number(l.masque) || S.estLigneParcours(l) || !P.retenue(l.periode, base.periodes)) continue;
+            const x = m.get(c + '|' + a) || { cl: c, act: a, titre: l.titre, classe: noms.get(c), eleves: new Set(), faits: new Set(), finie: true, le: '' };
+            m.set(c + '|' + a, x);
+            x.eleves.add(e);
+            if (duJour(l[HORS]) || ici.has(e + '|' + a)) x.faits.add(e);
+            if (aRendre(l) || aMoi(l) || Number(l.listeActivites_nonSuivi)) x.finie = false;
+            if (String(l.dateDiffusion || '') > x.le) x.le = String(l.dateDiffusion);
+        }
+        // La dernière utilisée de chaque classe d'abord, puis celles en cours ou « non suivies », les plus récentes devant.
+        const rang = (x) => {
+            const i = R.recents(x.cl).indexOf(x.act);
+            return i >= 0 ? i : x.finie ? 200 : 100;
+        };
+        const activites = [...m.values()]
+            .sort((a, b) => rang(a) - rang(b) || b.le.localeCompare(a.le) || a.titre.localeCompare(b.titre, 'fr') || a.classe.localeCompare(b.classe, 'fr'))
+            .map((x) => ({ cl: x.cl, act: x.act, titre: x.titre, classe: x.classe, n: x.eleves.size, faits: x.faits.size, finie: rang(x) === 200 }));
+        try {
+            localStorage.setItem(CLE_HORS, JSON.stringify({ idDocument: base.lu.idDocument, jour: base.jour.slice(0, 10), ecrire: R.disponible(), activites }));
+        } catch {}
+    }
+
+    /** Les élèves qui l'ont, leur dernière remarque, et une coche pour ceux qui en ont reçu une aujourd'hui. */
+    function tour() {
+        const tous = deActivite(),
+            faits = tous.filter(faitCeJour).length;
+        const rang = (e) => {
+            const sienne = deSaMain(e)
+                    .filter((r) => r.champ === HORS)
+                    .sort((a, b) => a.le - b.le)
+                    .pop(),
+                ecrites = lignesEcrites({ [HORS]: txt(ligneDe(e)[HORS]).replace(/🔗[\s\S]*?🔗/g, '\n') }),
+                derniere = sienne ? (sienne.etat === 'refus' ? 'Pas écrite : ' : '') + sienne.texte : ecrites[ecrites.length - 1];
+            return `<button class="rang" data-e="${esc(e.id)}"><span><strong>${esc(e.nomv)}</strong><small${sienne && sienne.etat === 'refus' ? ' class="red"' : ''}>${esc(derniere || 'Aucune remarque')}</small></span>${faitCeJour(e) ? `<i class="fait" role="img" aria-label="Remarque aujourd’hui">${svg(D.coche)}</i>` : `<i class="suite">${svg(D.suite)}</i>`}</button>`;
+        };
+        const l = tous.filter((e) => trouve(e, cherche));
+        return `<p class="compte"><span>Remarques aujourd’hui</span><span><b>${faits}</b> / ${tous.length}</span></p><div class="jauge"><i style="width:${tous.length ? (100 * faits) / tous.length : 0}%"></i></div>${l.length ? `<div class="carte">${l.map(rang).join('')}</div>` : '<p>Aucun apprenant à ce nom.</p>'}`;
+    }
+    const ecranActivite = () =>
+        `<div class="cherche">${svg(D.loupe)}<input id="ch" type="search" autocomplete="off" placeholder="Chercher un nom" aria-label="Chercher un nom" value="${esc(cherche)}"></div><div id="rg">${tour()}</div>`;
+
+    const envoyeesIci = (e) => {
+        const l = envoyees(deSaMain(e));
+        return l && `<h3>Envoyé d’ici</h3><div class="carte">${l}</div>`;
+    };
+    const cleBrouillon = () => [base.lu.idDocument, act, el].join('|');
+    function noterBrouillon(texte) {
+        if (texte.trim()) brouillons[cleBrouillon()] = texte;
+        else delete brouillons[cleBrouillon()];
+        poserGarde('brouillons', brouillons).catch(() => {});
+    }
+    function ecranRemarque() {
+        const e = base.eleves.find((x) => String(x.id) === el),
+            deja = lignesEcrites(ligneDe(e)),
+            dernier = !voisin(1);
+        return `${barre(e)}<div id="corps"><h3>Déjà écrit <small>Lecture seule</small></h3><div class="lu">${deja.length ? esc(deja.join('\n')) : '<span class="s">Rien pour le moment.</span>'}</div><p class="s">${base.lu.enregistre ? 'Lu dans votre' : 'Votre'} fichier, ${esc(quand())}.</p><div id="rq">${envoyeesIci(e)}</div>
+  ${!R.disponible() ? '<p class="info">Pour écrire des remarques d’ici : enregistrez ce fichier une fois dans XEdu, puis « Apprenants », « Mon fichier », « Actualiser ».</p>' : `<label for="ht">Ajouter une remarque</label><textarea id="ht" maxlength="500">${esc(brouillons[cleBrouillon()] || '')}</textarea><div class="ch" role="group" aria-label="Phrases déjà employées">${phrases(act, HORS)
+      .map((p) => `<button type="button" data-hp="${esc(p)}">${esc(p)}</button>`)
+      .join('')}</div><p class="s">La date s’ajoute seule.</p><p id="he" class="err" role="alert"></p><div class="envoi"><button type="button" class="blanc" data-h="ici">Envoyer</button><button type="button" data-h="${dernier ? 'fin' : 'suivant'}">${dernier ? 'Envoyer et terminer' : 'Envoyer et suivant'}</button></div>`}</div>`;
+    }
+    function envoyer(puis) {
+        const e = base.eleves.find((x) => String(x.id) === el),
+            l = ligneDe(e),
+            texte = $('#ht').value.trim();
+        if (!texte) return void ($('#he').textContent = 'Écrivez la remarque, ou touchez une phrase.');
+        R.retenir(cl, act, R.champ()); // la dernière activité de la classe ; le choix « où l'écrire » de « + Remarque » ne bouge pas
+        R.ecrire({ idEleve: el, idJournal: String(l.idJournal), idActivite: act, champ: HORS, texte: datee(texte) });
+        noterBrouillon('');
+        publier();
+        if (puis === 'suivant') passer(1);
+        else if (puis === 'fin') history.back();
+        else rendre();
+    }
+    // Vers « Correction » : l'écran d'où l'on vient, sinon son adresse.
+    function versCorrection() {
+        if (/suiviAtelier/.test(document.referrer) && history.length > 1) return history.back();
+        const x = window.SessionAgent.salles().find((s) => s.salle.idSalle === base.lu.idDocument);
+        location.replace(x ? window.SessionAgent.adressePage('suiviAtelier.html', x.api, x.salle.idSalle) : 'appli.html');
+    }
+
     // Le bilan imprimé de XEdu : toutes les lignes de la période, par période puis date de diffusion. Sans moyenne, comme lui.
     const bilanDe = (e) =>
         siennes(e)
@@ -753,7 +884,7 @@
             etats();
         }
         if (!meme || (cl && !classe()) || (el && !base.eleves.some((e) => String(e.id) === el))) {
-            cl = el = null;
+            cl = el = act = null;
             conseil = false;
             history.replaceState(null, '');
         }
@@ -840,12 +971,14 @@
     async function oublier() {
         base = poignee = null;
         R.ouvrir(null);
-        cl = el = null;
+        cl = el = act = null;
         conseil = bilan = false;
         avis = '';
+        brouillons = {};
         history.replaceState(null, '');
         try {
             localStorage.removeItem(CLE_RESUME);
+            localStorage.removeItem(CLE_HORS);
             await garder((s) => s.clear(), 'readwrite');
             if (dlg.open) dlg.close();
             rendre();
@@ -883,15 +1016,18 @@
 
     // ── Affichage et navigation. Le bouton Retour du téléphone remonte d'un écran.
     function rendre() {
-        $('#src').textContent = base ? base.lu.nom + ' · ' + quand() : '';
-        $('#fichier').hidden = !base;
+        if (!base) act = null;
+        document.body.classList.toggle('hp', !!act);
+        $('#src').textContent = act ? txt(classe().classe) : base ? base.lu.nom + ' · ' + quand() : '';
+        $('#fichier').hidden = !base || !!act;
+        publier();
         // Où l'on est, et « ‹ » : l'écran parent est toujours l'entrée précédente de l'historique (barreAppli.js).
-        $('#ou').textContent = base && cl && classe() ? txt(classe().classe) : 'Mes apprenants';
-        window.BarreAppli.retour(base && cl ? () => history.back() : null, { parHistorique: false });
+        $('#ou').textContent = act ? base.lignes.find(deLActivite).titre : base && cl && classe() ? txt(classe().classe) : 'Mes apprenants';
+        window.BarreAppli.retour(act && !el ? versCorrection : base && cl ? () => history.back() : null, { parHistorique: false });
         vue.innerHTML = !base
             ? accueil()
             : (avis ? `<p class="info or" role="status">${esc(avis)}</p>` : '') +
-              (el && conseil ? ecranConseil() : el ? fiche() : cl ? liste() : classes());
+              (act ? (el ? ecranRemarque() : ecranActivite()) : el && conseil ? ecranConseil() : el ? fiche() : cl ? liste() : classes());
         if (!base) {
             $('#ouvrir').onclick = () => choisir();
             vue.querySelector('[data-tout]').onclick = () => choisir(true);
@@ -899,16 +1035,16 @@
     }
     const haut = () => scrollTo(0, 0);
     const aller = (e, remplace) => {
-        ({ cl = null, el = null, conseil = false } = e);
+        ({ cl = null, el = null, conseil = false, act = null } = e);
         bilan = false;
-        history[remplace ? 'replaceState' : 'pushState']({ cl, el, conseil }, '');
+        history[remplace ? 'replaceState' : 'pushState']({ cl, el, conseil, act }, '');
         rendre();
         haut();
     };
     window.addEventListener('popstate', (e) => {
         if (!base) return;
-        ({ cl = null, el = null, conseil = false } = e.state || {});
-        if ((cl && !classe()) || (el && !base.eleves.some((x) => String(x.id) === el))) cl = el = null;
+        ({ cl = null, el = null, conseil = false, act = null } = e.state || {});
+        if ((cl && !classe()) || (el && !base.eleves.some((x) => String(x.id) === el)) || (act && !deActivite().length)) cl = el = act = null;
         bilan = false;
         if (dlg.open) dlg.close();
         rendre();
@@ -937,7 +1073,12 @@
             R.retirer(d.qs);
             majRemarques();
         }
-        else if (d.p) pastilles();
+        else if (d.h) envoyer(d.h);
+        else if (d.hp) {
+            const t = $('#ht');
+            t.value = (t.value.trim() ? t.value.trim() + ', ' : '') + d.hp;
+            noterBrouillon(t.value);
+        } else if (d.p) pastilles();
         else if (d.v) passer(Number(d.v));
         else if (d.k) {
             const l = deClasse();
@@ -952,7 +1093,7 @@
             filtre = 'tous';
             cherche = '';
             aller({ cl: d.c });
-        } else if (d.e) aller({ cl, el: d.e });
+        } else if (d.e) aller({ cl, el: d.e, act });
     });
     // Glisser vers la gauche : le suivant ; vers la droite : le précédent. Franc et horizontal seulement ; rien depuis le bord
     // de l'écran (le geste Retour du téléphone), à deux doigts, sur une page agrandie ou dans un champ.
@@ -996,7 +1137,10 @@
     vue.addEventListener('input', (e) => {
         if (e.target.id === 'ch') {
             cherche = e.target.value;
-            $('#rg').innerHTML = rangees();
+            $('#rg').innerHTML = act ? tour() : rangees();
+        } else if (e.target.id === 'ht') {
+            noterBrouillon(e.target.value);
+            $('#he').textContent = '';
         }
     });
     vue.addEventListener('change', (e) => {
@@ -1028,7 +1172,9 @@
     });
 
     (async () => {
+        const avant = history.state; // page rechargée : l'écran où l'on était
         history.replaceState(null, '');
+        brouillons = (await lireGarde('brouillons')) || {};
         const lu = await lireGarde('lecture');
         if (lu) {
             try {
@@ -1039,9 +1185,19 @@
                 base = null;
             }
         }
-        const s = salleVoulue();
+        const s = salleVoulue(),
+            h = new URLSearchParams(location.hash.slice(1));
         if (base && s && s !== base.lu.idDocument)
             avis = `Ce fichier n’est pas celui de la salle${nomSalle() ? ' « ' + nomSalle() + ' »' : ''}.`;
+        else if (base && h.get('act')) {
+            cl = h.get('cl');
+            act = h.get('act');
+            if (!classe() || !deActivite().length) {
+                cl = act = null;
+                avis = 'Cette activité n’est plus dans votre fichier.';
+            } else if (avant && avant.act === act && deActivite().some((e) => String(e.id) === avant.el)) el = avant.el;
+            history.replaceState({ cl, el, act }, '');
+        }
         rendre();
     })();
 })();

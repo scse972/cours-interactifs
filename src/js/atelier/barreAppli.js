@@ -94,6 +94,15 @@ const BarreAppli = (function () {
     function init() {
         const nav = document.getElementById('ba-bas'), b = document.getElementById('ba-retour'), v = document.getElementById('ba-version');
         page = (nav && nav.dataset.page) || '';
+        // Une activité hors parcours, ouverte depuis « Correction » (mesApprenants.js) : on y est toujours. Son titre est posé
+        // tout de suite, avant la lecture du fichier gardé.
+        const h = new URLSearchParams(window.location.hash.slice(1));
+        if (page === 'apprenants' && h.get('act')) {
+            const x = ((lire('xedu_hors_parcours_v1') || {}).activites || []).find((a) => a.act === h.get('act') && a.cl === h.get('cl'));
+            page = 'correction';
+            document.body.classList.add('hp');
+            if (x) { document.getElementById('ou').textContent = x.titre; document.getElementById('src').textContent = x.classe; }
+        }
         if (b) { b.innerHTML = svg(DESSINS.retour); b.addEventListener('click', toucher); if (!remonter) retour(null); }
         if (v && window.XEDU_VERSION) v.textContent = 'version ' + window.XEDU_VERSION;
         dessiner();

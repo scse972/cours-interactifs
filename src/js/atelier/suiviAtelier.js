@@ -32,6 +32,17 @@ const REGLE_HORS_CONSIGNE = 'texte(10)';
 const CLE_PHRASES = 'xedu_phrases_suivi';
 // « Par parcours » ou « Par apprenant » : le dernier choix de ce téléphone.
 const CLE_VUE = 'xedu_correction_vue';
+// Les activités hors parcours du fichier de la salle, relevées par « Apprenants » (mesApprenants.js, publier).
+const CLE_HORS = 'xedu_hors_parcours_v1';
+
+// Une pastille par parcours ou activité : ses initiales, et une couleur qui ne change pas d'un jour à l'autre.
+const TEINTES = [['#e8edfd', '#3949ab'], ['#dff4f1', '#0f6b62'], ['#fdeadf', '#a1400f'], ['#f3e8fb', '#7a35a8'], ['#fde8ef', '#a3264f'], ['#eaf3dc', '#476a12']];
+const DESSINS_LISTE = {
+    suite: 'M9 5l7 7-7 7',
+    loupe: 'M11 17.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM16 16l4.5 4.5',
+    croix: 'M6 6l12 12M18 6L6 18',
+};
+const dessinListe = (nom) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${DESSINS_LISTE[nom]}"/></svg>`;
 
 const SuiviAtelier = {
 
@@ -105,10 +116,18 @@ const SuiviAtelier = {
         document.querySelectorAll('#choix-vues button').forEach(b => b.addEventListener('click', () => {
             try { localStorage.setItem(CLE_VUE, b.dataset.vue); } catch (_) { /* stockage refusé */ }
             this._vue = b.dataset.vue;
-            document.getElementById('champ-nom').value = '';
             this._listes();
         }));
         document.getElementById('champ-nom').addEventListener('input', () => this._dessinerListe());
+        document.getElementById('btn-chercher').addEventListener('click', () => {
+            this._chercher(!this._recherche);
+            this._dessinerListe();
+            document.getElementById(this._recherche ? 'champ-nom' : 'btn-chercher').focus();
+        });
+        // De retour d'une activité par « ‹ », la page peut revenir telle quelle : ses comptes sont repris.
+        window.addEventListener('pageshow', (e) => {
+            if (e.persisted && !document.querySelector('[data-ecran="choix"]').hidden) this._listes();
+        });
         document.querySelectorAll('#repli-nav button').forEach(b => b.addEventListener('click', () => this._changerEleve(Number(b.dataset.pas))));
         document.getElementById('repli-qui').addEventListener('change', (e) => this._changerEleve(0, Number(e.target.value)));
         // Le téléphone ressort de la poche : la liste affichée est relue.
@@ -476,6 +495,7 @@ const SuiviAtelier = {
         // et rien ne prend le curseur : le clavier recouvrirait la liste.
         const form = document.getElementById('form-code');
         form.hidden = camera;
+        document.getElementById('lien-code').setAttribute('aria-expanded', String(!camera));
         document.getElementById('champ-code').value = '';
         if (!camera) document.getElementById('champ-code').focus();
         await Promise.all([this._surParcours(ouvrir), this._listes()]);
@@ -484,6 +504,7 @@ const SuiviAtelier = {
     _montrerCode() {
         const form = document.getElementById('form-code');
         form.hidden = !form.hidden;
+        document.getElementById('lien-code').setAttribute('aria-expanded', String(!form.hidden));
         if (!form.hidden) document.getElementById('champ-code').focus();
     },
 
@@ -499,17 +520,18 @@ const SuiviAtelier = {
         const slug = this._parcoursOuvert;
         if (!this._vue) try { this._vue = localStorage.getItem(CLE_VUE); } catch (_) { /* stockage refusé */ }
         const vue = slug ? 'parcours:' + slug : this._vue === 'apprenants' ? 'apprenants' : 'parcours';
-        document.getElementById('choix-vues').hidden = !!slug;
         document.querySelectorAll('#choix-vues button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vue === vue)));
 
         // Relue sur place, la liste reste affichée ; une autre liste l'efface.
         if (this._liste?.vue !== vue) {
             this._liste = null;
-            document.getElementById('champ-nom').value = '';
-            document.getElementById('champ-nom').hidden = document.getElementById('choix-titre').hidden = true;
-            document.getElementById('choix-manque').textContent = document.getElementById('choix-lu').textContent = '';
+            this._chercher(false);
+            document.getElementById('choix-titre').hidden = true;
+            ['choix-manque', 'choix-aide', 'choix-lu'].forEach(id => { document.getElementById(id).textContent = ''; });
+            document.getElementById('liste-choix').className = '';
             document.getElementById('liste-choix').innerHTML = '<p>Chargement…</p>';
         }
+        this._dessinerHors();   // elles viennent du téléphone : pas de réseau à attendre
         const tour = this._tour = (this._tour || 0) + 1;
         let liste;
         try {
@@ -541,12 +563,11 @@ const SuiviAtelier = {
         const { parcours, absents } = await this._parcoursLus();
         const lignes = parcours.map(p => {
             const ligne = { libelle: p.label, action: () => this._choix(p.slug) };
-            if (!p.lu) return { ...ligne, rang: 2, detail: p.lu === null ? '' : 'état des copies non lu' };
+            if (!p.lu) return { ...ligne, rang: 2, tags: p.lu === null ? [] : [['état des copies non lu']] };
             const eleves = p.lu.eleves, b = this._bilan(eleves.flatMap(e => e.chapitres));
             const n = eleves.filter(e => e.chapitres.some(c => c.etat === 'enCours')).length;
             const illisibles = eleves.filter(e => e.illisible).length;
-            return { ...ligne, ...this._compte(b, n ? `${n} apprenant${n > 1 ? 's' : ''} en cours` : '', illisibles),
-                     cause: b.commences ? 'solde' : 'vierge' };
+            return { ...ligne, ...this._compte(b, n ? `${n} apprenant${n > 1 ? 's' : ''} en cours` : '', illisibles, b.commences ? 'tout est corrigé' : 'pas commencé') };
         });
         return { type: 'parcours', lignes, lu: this._lecture(parcours.map(p => p.lu)),
             vide: 'Seuls paraissent les parcours avec une réponse à corriger ou un chapitre en cours.',
@@ -592,7 +613,7 @@ const SuiviAtelier = {
         const n = chapitres.filter(c => c.etat === 'enCours').length;
         const ligne = { libelle: eleve.nom, classe: eleve.classe, eleve };
         // Sans compte (copies pas lues), l'apprenant reste dans la liste : rien ne dit qu'il n'a rien à corriger.
-        if (eleve.parcours.every(p => p.nonLu)) return { ...ligne, rang: 2, detail: '' };
+        if (eleve.parcours.every(p => p.nonLu)) return { ...ligne, rang: 2, tags: [] };
         return { ...ligne, ...this._compte(b, n ? `${n} chapitre${n > 1 ? 's' : ''} en cours` : '', eleve.parcours.filter(p => p.illisible).length) };
     },
 
@@ -603,8 +624,8 @@ const SuiviAtelier = {
                  inconnus: chapitres.filter(c => c.aFaire === null).length, commences: chapitres.length };
     },
 
-    /** Le détail, la pastille et le rang d'une ligne : 0 une validation attend, 1 à corriger, 2 en cours, 3 rien. */
-    _compte({ demandes, aFaire, inconnus }, enCours, illisibles = 0) {
+    /** Le détail, les étiquettes, la pastille et le rang d'une ligne : 0 une validation attend, 1 à corriger, 2 en cours, 3 rien. */
+    _compte({ demandes, aFaire, inconnus }, enCours, illisibles = 0, rien = 'rien à corriger') {
         const reste = aFaire - demandes, morceaux = [];
         if (demandes) morceaux.push(`${demandes} demande${demandes > 1 ? 's' : ''} de validation`);
         if (reste) morceaux.push(`${reste} à corriger`);
@@ -612,7 +633,10 @@ const SuiviAtelier = {
         if (!morceaux.length) morceaux.push('rien à corriger');
         if (enCours) morceaux.push(enCours);
         if (illisibles) morceaux.push(`${illisibles} copie${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`);
-        return { rang: demandes ? 0 : aFaire || inconnus ? 1 : enCours || illisibles ? 2 : 3, detail: morceaux.join(', '),
+        const tags = [demandes && [`${demandes} à valider`, 'urgent'], reste && [`${reste} à corriger`],
+            inconnus && [`${inconnus} chapitre${inconnus > 1 ? 's' : ''} à corriger, nombre inconnu`], enCours && [enCours],
+            illisibles && [`${illisibles} copie${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`, 'urgent']].filter(Boolean);
+        return { tags: tags.length ? tags : [[rien]], rang: demandes ? 0 : aFaire || inconnus ? 1 : enCours || illisibles ? 2 : 3, detail: morceaux.join(', '),
                  pastille: aFaire ? String(aFaire) : inconnus ? '?' : '', urgent: demandes > 0 };
     },
 
@@ -629,10 +653,16 @@ const SuiviAtelier = {
         const titre = document.getElementById('choix-titre'), champ = document.getElementById('champ-nom');
         titre.hidden = !l.titre;
         titre.textContent = l.titre || '';
-        champ.hidden = l.lignes.length < 5;
-        champ.placeholder = l.type === 'parcours' ? 'Chercher un parcours' : 'Chercher un nom';
-        champ.setAttribute('aria-label', champ.placeholder);
+        // Dans un parcours, il n'y a pas d'onglets : le champ est là d'office, si la liste est longue.
+        const dedans = !!this._parcoursOuvert;
+        champ.hidden = dedans ? l.lignes.length < 5 : !this._recherche;
+        document.getElementById('choix-vues').hidden = dedans || !champ.hidden;
+        document.getElementById('btn-chercher').hidden = dedans;
+        const avecHors = l.type === 'parcours' && !dedans && !!this._hors() && !!(this._horsLu() || {}).activites?.length;
+        champ.placeholder = l.type !== 'parcours' ? 'Chercher un nom' : avecHors ? 'Parcours ou activité' : 'Chercher un parcours';
+        champ.setAttribute('aria-label', avecHors ? 'Chercher un parcours ou une activité' : champ.placeholder);
         const cherche = champ.hidden ? '' : sansAccent(champ.value.trim());
+        this._dessinerHors(cherche && ((t) => sansAccent(t).includes(cherche)));
         const tout = !!this._toutVoir[l.type];
         // Une recherche porte sur toute la liste : on doit trouver un parcours ou un apprenant même si rien n'y attend.
         const montrees = l.lignes.filter(x => (cherche ? sansAccent(x.libelle).includes(cherche) : tout || x.rang < 3))
@@ -640,39 +670,152 @@ const SuiviAtelier = {
 
         const zone = document.getElementById('liste-choix');
         zone.innerHTML = '';
+        zone.className = montrees.length ? 'co-carte' : '';
         if (!montrees.length) {
             zone.innerHTML = '<div class="sa-bloc-lecture"></div>';
             zone.firstChild.textContent = l.erreur ? l.vide : cherche ? (l.type === 'parcours' ? 'Aucun parcours de ce nom.' : 'Aucun apprenant de ce nom.') : !l.lignes.length ? l.aucun
                 : 'Rien à corriger pour le moment. ' + l.vide;
         }
         const eleves = montrees.map(x => x.eleve);
-        montrees.forEach((x, i) => this._ligne(zone, x.libelle, [x.classe, x.detail].filter(Boolean).join(' · '), x,
+        montrees.forEach((x, i) => this._rang(zone, x.libelle, [x.classe && [x.classe], ...x.tags].filter(Boolean), !x.eleve,
             x.action || (() => this._ouvrirEleve(eleves, i))));
 
-        // Pourquoi le reste n'y est pas.
+        // Le reste est compté. « Tout voir » le montre, chaque ligne disant pourquoi rien n'y attend, et ce qui peut manquer encore.
         const caches = cherche ? [] : l.lignes.filter(x => !montrees.includes(x)), manque = document.getElementById('choix-manque');
+        const s = caches.length > 1 ? 's' : '', sansCompte = l.lignes.length && !l.lu && !l.erreur;
         manque.textContent = '';
-        if (caches.length) {
-            const s = caches.length > 1 ? 's' : '', soldes = caches.filter(x => x.cause === 'solde').length, vierges = caches.length - soldes;
-            manque.append(l.type === 'parcours'
-                ? `${caches.length} parcours non affiché${s} : ` + [soldes && `${soldes} où tout est corrigé`, vierges && `${vierges} que personne n'a commencé`].filter(Boolean).join(', ') + '. '
-                : `${caches.length} apprenant${s} non affiché${s} : rien à corriger ni en cours. `);
+        if (caches.length || (tout && !cherche && l.lignes.some(x => x.rang === 3))) {
+            this._mot(manque, caches.length ? `${caches.length} ${l.type === 'parcours' ? 'parcours' : 'apprenant' + s} non affiché${s}` : '');
+            this._lien(manque, tout ? 'Ne voir que ce qui attend' : 'Tout voir', () => {
+                this._toutVoir[l.type] = !tout;
+                this._dessinerListe();
+            });
         }
-        if (caches.length || (tout && !cherche && l.lignes.some(x => x.rang === 3))) this._lien(manque, tout ? 'Ne voir que ce qui attend' : 'Tout voir', () => {
-            this._toutVoir[l.type] = !tout;
-            this._dessinerListe();
-        });
         // Pas de compte d'ensemble ici : le dire, plutôt que de laisser croire que rien n'attend.
-        if (l.lignes.length && !l.lu && !l.erreur) manque.append('Ce qui attend se compte en ouvrant un parcours. ');
-        if (l.manque) {
-            const p = document.createElement('span');
-            p.style.display = 'block';
-            p.textContent = l.manque;
-            manque.append(p);
-        }
+        document.getElementById('choix-aide').textContent = cherche ? '' : [sansCompte && 'Ce qui attend se compte en ouvrant un parcours.',
+            (tout || !caches.length) && l.manque].filter(Boolean).join(' ');
         const lu = document.getElementById('choix-lu');
-        lu.textContent = l.lu ? `Lu à ${this._heure(l.lu.le)}${l.lu.horsLigne ? ', sans réseau depuis' : ''}. ` : '';
+        lu.textContent = '';
+        this._mot(lu, l.lu ? `Lu à ${this._heure(l.lu.le)}${l.lu.horsLigne ? ', sans réseau depuis' : ''}` : '');
         this._lien(lu, l.erreur ? 'Réessayer' : 'Actualiser', () => this._listes());
+    },
+
+    /** La recherche ouverte à la place des onglets, ou refermée ; elle s'ouvre toujours vide. */
+    _chercher(oui) {
+        this._recherche = oui;
+        const champ = document.getElementById('champ-nom'), bouton = document.getElementById('btn-chercher');
+        champ.value = '';
+        champ.hidden = !oui;
+        document.getElementById('choix-vues').hidden = oui || !!this._parcoursOuvert;
+        bouton.hidden = !!this._parcoursOuvert;
+        bouton.innerHTML = dessinListe(oui ? 'croix' : 'loupe');
+        bouton.setAttribute('aria-label', oui ? 'Fermer la recherche' : 'Chercher');
+    },
+
+    /** Une ligne d'une carte : la pastille (parcours, activité), le nom, ses étiquettes. */
+    _rang(conteneur, libelle, tags, pastille, action) {
+        const bouton = document.createElement('button');
+        bouton.type = 'button';
+        bouton.className = 'co-rang';
+        if (pastille) {
+            const mots = libelle.match(/[\p{L}\p{N}]+/gu) || ['?'], forts = mots.filter(m => m.length > 3 || /\p{Lu}|\p{N}/u.test(m));
+            const [fond, encre] = TEINTES[[...libelle].reduce((n, c) => (n * 31 + c.codePointAt(0)) % 9973, 7) % TEINTES.length];
+            const p = document.createElement('span');
+            p.className = 'co-initiales';
+            p.setAttribute('aria-hidden', 'true');
+            p.style.background = fond;
+            p.style.color = encre;
+            p.textContent = (forts.length ? forts : mots).slice(0, 2).map(m => [...m][0]).join('').toUpperCase();
+            bouton.append(p);
+        }
+        const texte = document.createElement('span'), nom = document.createElement('strong');
+        nom.textContent = libelle;
+        texte.append(nom);
+        if (tags.length) {
+            const zone = document.createElement('span');
+            zone.className = 'co-tags';
+            tags.forEach(([mot, sorte]) => {
+                const t = document.createElement('span');
+                t.className = 'co-tag' + (sorte ? ' co-tag-' + sorte : '');
+                t.textContent = mot;
+                zone.append(t);
+            });
+            texte.append(zone);
+        }
+        bouton.append(texte);
+        bouton.insertAdjacentHTML('beforeend', dessinListe('suite'));
+        bouton.addEventListener('click', action);
+        conteneur.append(bouton);
+        return bouton;
+    },
+
+    // ------------------------------------------------------------------------
+    // HORS PARCOURS — projet, participation, travail sur un autre site (lot 4)
+    // ------------------------------------------------------------------------
+    // Elles ne sont que dans le fichier du formateur, jamais sur le serveur : « Apprenants », qui l'a lu, en laisse la liste
+    // dans ce téléphone et ouvre l'activité choisie. Seulement pour la salle de ce fichier, si elle reçoit les remarques.
+
+    /** L'adresse d'« Apprenants » pour cette salle ; null là où il n'y a pas de remarque possible (mode Personnel, bureau, GitHub). */
+    _hors() {
+        const a = this.agent;
+        if (!a || new URL(a.api).origin !== window.location.origin) return null;
+        const s = SessionAgent.salles().find(x => x.api === a.api && x.salle.idSalle === a.salle);
+        return s && s.salle.remarques ? SessionAgent.adressePage('mesApprenants.html', a.api, a.salle) : null;
+    },
+
+    /** Ce qu'« Apprenants » a relevé pour le fichier de cette salle ; null s'il n'a pas été ouvert ici. */
+    _horsLu() {
+        try {
+            const lu = JSON.parse(localStorage.getItem(CLE_HORS));
+            return lu && lu.idDocument === this.agent.salle ? lu : null;
+        } catch (_) { return null; }
+    },
+
+    _dessinerHors(trouve = null) {
+        const bloc = document.getElementById('hors'), zone = document.getElementById('hors-liste'), manque = document.getElementById('hors-manque');
+        const adresse = !this._parcoursOuvert && this._vue !== 'apprenants' && this._hors();
+        bloc.hidden = !adresse;
+        if (!adresse) return;
+        const lu = this._horsLu(), pret = lu && lu.ecrire;
+        zone.innerHTML = manque.textContent = document.getElementById('hors-nombre').textContent = '';
+        zone.className = 'co-carte';
+        if (!pret || !lu.activites.length) {
+            if (trouve) { bloc.hidden = true; return; }
+            zone.className = 'co-carte co-mot';
+            const p = document.createElement('p');
+            p.textContent = pret ? 'Aucune activité hors parcours dans ce fichier, sur la période choisie.'
+                : lu ? 'Pour écrire des remarques d\'ici : enregistrez ce fichier une fois dans XEdu, puis « Apprenants », « Mon fichier », « Actualiser ».'
+                : 'Projet, participation, travail sur un autre site : ouvrez le fichier de cette salle dans « Apprenants », ses activités viendront ici.';
+            zone.append(p);
+            if (!pret) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.className = 'sa-bouton sa-bouton-secondaire';
+                b.textContent = 'Ouvrir « Apprenants »';
+                b.addEventListener('click', () => { window.location.href = adresse; });
+                zone.append(b);
+            }
+            return;
+        }
+        const tout = !!this._toutVoir.hors, montrees = lu.activites.filter(x => (trouve ? trouve(x.titre) : tout || !x.finie));
+        if (trouve && !montrees.length) { bloc.hidden = true; return; }
+        document.getElementById('hors-nombre').textContent = montrees.length;
+        const cejour = lu.jour === new Date().toLocaleDateString('sv');   // relevé hier : aucune remarque aujourd'hui
+        montrees.forEach(x => this._rang(zone, x.titre, [[x.classe], cejour && x.faits && [`${x.faits} / ${x.n} aujourd'hui`, 'fait']].filter(Boolean), true, () => {
+            window.location.href = adresse + '#' + new URLSearchParams({ act: x.act, cl: x.cl });
+        }));
+        if (!montrees.length) zone.className = '';
+        const finies = lu.activites.filter(x => x.finie).length, s = finies > 1 ? 's' : '';
+        if (!trouve && finies) {
+            this._mot(manque, tout ? '' : `${finies} activité${s} terminée${s}`);
+            this._lien(manque, tout ? 'Cacher les terminées' : 'Tout voir', () => { this._toutVoir.hors = !tout; this._dessinerHors(); });
+        }
+    },
+
+    _mot(conteneur, texte) {
+        const mot = document.createElement('span');
+        mot.textContent = texte;
+        conteneur.append(mot);
     },
 
     _heure(iso) {

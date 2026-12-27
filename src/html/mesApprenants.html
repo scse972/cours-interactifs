@@ -54,6 +54,17 @@ main{overflow-x:clip}#bil{scroll-margin-top:calc(var(--ba-haut) + 80px)}#corps{t
 .rq{padding:10px 0;border-bottom:1px solid var(--line)}.rq p{margin:0;white-space:pre-line;overflow-wrap:anywhere}.rq .lien{min-height:44px;margin-right:18px}#rt{min-height:88px}.choix{display:flex;gap:12px;align-items:center;justify-content:space-between}.choix strong{overflow-wrap:anywhere}.ph{max-height:34vh;overflow:auto}.ph button{text-align:start;overflow-wrap:anywhere}
 .err{color:var(--red)}[hidden]{display:none!important}
 .info{background:var(--zone);border-radius:8px;padding:10px 12px}
+/* Une activité hors parcours (maquette docs/maquettes/hors-parcours.png) : le fond et les cartes de « Correction ». */
+body.hp{--bg:#eef4f8;--voile:#d9e8f3}.hp dialog{--bg:#fff}.hp main{padding-top:14px}.hp h3{display:flex;justify-content:space-between;align-items:baseline;font-size:16px;margin:22px 4px 8px}.hp h3 small{font-weight:400;font-size:13px;color:var(--soft)}
+.hp .carte{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}.hp .carte .rq{padding:12px 14px}.hp .carte>:last-child{border-bottom:0}
+.rang{display:flex;align-items:center;gap:12px;width:100%;min-height:66px;padding:12px 14px;border-radius:0;border-bottom:1px solid #e1ebf2;background:none;color:var(--ink);text-align:start;font-weight:400}.rang>span{flex:1}.rang strong{display:block;font-weight:600;font-size:15px;overflow-wrap:anywhere}.rang small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--soft);font-size:14px;margin-top:2px;overflow-wrap:anywhere}.rang small.red{color:var(--red)}
+.rang i,.cherche svg{flex:none;display:grid;place-items:center}.rang svg,.cherche svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.rang .suite{color:#7c93a5}.rang .fait{width:26px;height:26px;border-radius:50%;background:#e4f5ea;color:#17683a}
+.cherche{position:relative}.cherche svg{position:absolute;left:14px;top:13px;width:20px;height:20px;color:var(--soft)}.cherche input{background:#fff;border-radius:12px;min-height:46px;padding-left:44px}
+.compte{display:flex;justify-content:space-between;margin:16px 4px 8px;color:var(--soft);font-size:14px}.compte b{color:var(--ink)}.jauge{height:4px;border-radius:2px;background:#cfdfea;margin:0 4px 14px;overflow:hidden}.jauge i{display:block;height:100%;background:#1e7e45}
+.hp .nav{top:calc(var(--ba-haut) + 8px);margin:0;padding:0;gap:0;background:#fff;border:1px solid var(--line);border-radius:12px}.hp .nav button{background:none}.hp .nav .qui small{display:none}.hp .nav .qui h2{font-size:17px;font-weight:600;color:var(--ink)}
+.lu{background:var(--voile);border-radius:12px;padding:12px 14px;white-space:pre-line;overflow-wrap:anywhere;font-size:15px;line-height:1.6}.hp #corps>.s{margin:8px 4px 0;font-size:13px}.hp #corps>label{font-size:16px;margin:22px 4px 8px}
+#ht{min-height:92px;background:#fff;border-radius:12px;padding:12px 14px;font-size:16px}#ht:focus{outline:0;border:2px solid var(--co);padding:11px 13px}.hp #corps>.ch{margin:10px 0 0}.hp #corps>.ch button{background:var(--voile);border-radius:10px;font-weight:600;font-size:15px;text-align:start;overflow-wrap:anywhere}
+#he{margin:8px 4px 0}#he:empty{display:none}.envoi{display:flex;gap:8px;margin:20px 0 8px}.envoi button{min-height:50px;border-radius:12px;flex:1}.envoi .blanc{flex:none;padding:0 20px;background:#fff;color:var(--co);border:1px solid var(--line)}
     </style>
 </head>
 <body>
