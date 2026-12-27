@@ -444,6 +444,39 @@
     // En tête et bien visible : « 📝 Bases de données : 12/20 » ; le reste de sa fiche (bonus, appréciation) en petit dessous.
     const examen = ([nom, note, ...reste]) =>
         `<p class="ex"><strong>📝 ${esc(nom.replace(/^📝\s*/, ''))}${note ? ' : ' + esc(note.replace(/\s*\(Corrigé\)$/, '')) : ''}</strong>${reste.length ? `<small>${esc(reste.join(' · '))}</small>` : ''}</p>`;
+    // Pas de note : où en est le travail, plutôt qu'un tiret. Ce que l'apprenant doit encore passe avant ce qui attend le
+    // formateur, ajouté en petit. Les états sont ceux du suivi (statutJournal.js) ; seuls les mots sont plus courts.
+    const SANS_NOTE = {
+        nonRendu: 'Non rendu',
+        nonRenduFacultatif: 'Non rendu',
+        enRetard: 'En retard',
+        aRendreCeJour: 'À rendre aujourd’hui',
+        aRendre: 'En cours',
+        AEvaluer: 'À évaluer',
+        aPublier: 'Corrigé, à publier',
+        aReporter: 'Corrigé, à reporter',
+        nonSuivi: 'Non suivi',
+        rienARendre: 'Rien à rendre',
+    };
+    function sansNote(l) {
+        const du = l.app.cleIcone,
+            eux = ['nonRendu', 'nonRenduFacultatif', 'enRetard', 'aRendreCeJour'].includes(du),
+            cle = l.nonRendu ? (l.dateLimite ? 'nonRendu' : 'nonRenduFacultatif') : eux ? du : l.cleIcone,
+            lim = jma(l.dateLimite),
+            r = jma(l.dateRendu),
+            date = r
+                ? 'rendu le ' + r
+                : !['nonRendu', 'nonRenduFacultatif', 'enRetard', 'aRendreCeJour', 'aRendre'].includes(cle)
+                  ? ''
+                  : !lim
+                    ? 'pas de date limite'
+                    : cle === 'enRetard' || l.nonRendu
+                      ? 'date limite : ' + lim
+                      : 'pour le ' + lim;
+        // Évalué sans note : seule l'appréciation a été saisie.
+        const mot = SANS_NOTE[cle] || (r ? 'Rendu, sans note' : 'Sans note');
+        return { html: `<b class="et ${IL[cle][1]}">${svg(D[IL[cle][0]])}${mot}</b>`, date, moi: enSus(l) };
+    }
     const evalu = (l) => {
         const n = calcul(l.note),
             au = calcul(l.noteAuto),
@@ -460,8 +493,9 @@
                     .filter((k) => k && k !== '🔗'),
             )
             .filter((f) => f.length),
-            autres = su.filter((f) => !estExamen(f[0]));
-        return `<div class="ev"><div><strong>${esc(l.titre)}</strong><b>${esc(n || au || et || (l.nonRendu ? 'Non rendu' : '—'))}</b></div>${su.filter((f) => estExamen(f[0])).map(examen).join('')}<p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${autres.length ? `<ul class="s">${autres.map((k) => `<li>${esc(k.join(' · '))}</li>`).join('')}</ul>` : ''}</div>`;
+            autres = su.filter((f) => !estExamen(f[0])),
+            sn = n || au || et ? null : sansNote(l);
+        return `<div class="ev"><div><strong>${esc(l.titre)}</strong>${sn ? sn.html : `<b>${esc(n || au || et)}</b>`}</div>${su.filter((f) => estExamen(f[0])).map(examen).join('')}<p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et, sn && sn.date, sn && sn.moi].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${autres.length ? `<ul class="s">${autres.map((k) => `<li>${esc(k.join(' · '))}</li>`).join('')}</ul>` : ''}</div>`;
     };
     function ecranConseil() {
         const e = base.eleves.find((x) => String(x.id) === el);
