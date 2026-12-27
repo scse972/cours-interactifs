@@ -365,6 +365,12 @@
             )
             .map(evalu)
             .join('') || '<p>Aucune activité sur cette période.</p>';
+    // Un chapitre d'examen : 📝 posé par le report des notes, ou « Examen » dans son nom (reports plus anciens). La règle du
+    // bilan imprimé de XEdu (modelBilanEvaluations.html, ficheExamen) ; test-mesApprenants.js vérifie qu'elles s'accordent.
+    const estExamen = (nom) => nom.startsWith('📝') || /\bexamen\b/i.test(nom);
+    // En tête et bien visible : « 📝 Bases de données : 12/20 » ; le reste de sa fiche (bonus, appréciation) en petit dessous.
+    const examen = ([nom, note, ...reste]) =>
+        `<p class="ex"><strong>📝 ${esc(nom.replace(/^📝\s*/, ''))}${note ? ' : ' + esc(note.replace(/\s*\(Corrigé\)$/, '')) : ''}</strong>${reste.length ? `<small>${esc(reste.join(' · '))}</small>` : ''}</p>`;
     const evalu = (l) => {
         const n = calcul(l.note),
             au = calcul(l.noteAuto),
@@ -378,11 +384,11 @@
                 f
                     .split('\n')
                     .map((k) => k.trim())
-                    .filter((k) => k && k !== '🔗')
-                    .join(' · '),
+                    .filter((k) => k && k !== '🔗'),
             )
-            .filter(Boolean);
-        return `<div class="ev"><div><strong>${esc(l.titre)}</strong><b>${esc(n || au || et || (l.nonRendu ? 'Non rendu' : '—'))}</b></div><p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${su.length ? `<ul class="s">${su.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}</div>`;
+            .filter((f) => f.length),
+            autres = su.filter((f) => !estExamen(f[0]));
+        return `<div class="ev"><div><strong>${esc(l.titre)}</strong><b>${esc(n || au || et || (l.nonRendu ? 'Non rendu' : '—'))}</b></div>${su.filter((f) => estExamen(f[0])).map(examen).join('')}<p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${autres.length ? `<ul class="s">${autres.map((k) => `<li>${esc(k.join(' · '))}</li>`).join('')}</ul>` : ''}</div>`;
     };
     function ecranConseil() {
         const l = deClasse(),
