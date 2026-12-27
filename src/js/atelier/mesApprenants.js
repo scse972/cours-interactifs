@@ -179,8 +179,18 @@
             d.close();
         }
     }
+    // Une classe archivée (statut 2) n'est ni montrée, ni gardée dans le téléphone, avec ses apprenants et leur journal.
+    function sansArchives(lu) {
+        const id = (l, k) => new Set(l.map((x) => String(x[k]))),
+            classes = lu.classes.filter((c) => Number(c.statut) !== 2),
+            c = id(classes, 'idClasse'),
+            eleves = lu.eleves.filter((e) => c.has(String(e.idClasse))),
+            e = id(eleves, 'id');
+        return { ...lu, classes, eleves, journal: lu.journal.filter((l) => e.has(String(l.idEleve))) };
+    }
     // Les états sont recalculés à chaque ouverture : « en retard » dépend du jour, pas de la lecture.
     function poser(lu) {
+        lu = sansArchives(lu); // une lecture gardée avant ce tri en contient encore
         const act = new Map(lu.activites.map((a) => [String(a.idActivite), a])),
             num = new Map(lu.parcours.map((p) => [String(p.idParcours), p.numero])),
             jour = E.dateDuJourJournal();
@@ -270,9 +280,7 @@
         return `<button class="row" data-c="${esc(c.idClasse)}">${ic(IT[t.cle] || IT.AJour)}<span><strong>${esc(txt(c.classe) || 'Classe sans nom')}</strong><small>${esc(t.detail)}</small></span></button>`;
     };
     function classes() {
-        const v = base.classes.filter((c) => Number(c.statut) !== 2),
-            a = base.classes.filter((c) => Number(c.statut) === 2);
-        return `<h2>Mes classes</h2><p class="s">Lecture seule.</p>${choixPer()}${v.map(ligneC).join('') || '<p>Aucune classe dans ce fichier.</p>'}${a.length ? `<h3>Archivées</h3>${a.map(ligneC).join('')}` : ''}`;
+        return `<h2>Mes classes</h2><p class="s">Lecture seule.</p>${choixPer()}${base.classes.map(ligneC).join('') || '<p>Aucune classe en cours dans ce fichier.</p>'}`;
     }
     const FI = {
         tous: ['Tous', () => true],
@@ -477,6 +485,10 @@
     // ── Choisir et actualiser le fichier
     // showOpenFilePicker (Chrome) rend une « poignée » que l'on garde : Actualiser relit alors le même fichier sans le
     // rechoisir. Ailleurs, ou si elle échoue, le champ de fichier ordinaire : il faut le rechoisir, rien d'autre ne change.
+    // Android trie par TYPE de fichier, pas par extension : « .xspro », qu'il ne connaît pas, se présente comme un fichier
+    // binaire, ou comme la base SQLite qu'il est. On ne demande que ceux-là (images, PDF et documents sont écartés) ; si le
+    // fichier reste grisé, « Montrer tous les fichiers » lève le tri.
+    const TYPES = ['application/octet-stream', 'application/vnd.sqlite3', 'application/x-sqlite3'];
     const PROGRESSIF = typeof window.showOpenFilePicker === 'function';
     let poignee = null,
         ordinaire = !PROGRESSIF;
@@ -506,7 +518,7 @@
         const SQL = await chargerMoteur();
         let lu;
         try {
-            lu = extraire(SQL, octets);
+            lu = sansArchives(extraire(SQL, octets));
         } catch {
             throw Error('Ce fichier ne contient pas de suivi des apprenants lisible.');
         }
@@ -547,17 +559,27 @@
             rendre();
         }
     }
-    async function choisir() {
+    async function choisir(tout) {
         if (ordinaire) {
             $('#fi').value = '';
+            $('#fi').accept = tout ? '' : [...TYPES, '.xspro'].join();
             $('#fi').click();
             return;
         }
         let h;
         try {
-            [h] = await window.showOpenFilePicker();
+            [h] = await window.showOpenFilePicker(
+                tout
+                    ? {}
+                    : {
+                          id: 'xspro',
+                          types: [{ description: 'Fichier XEdu', accept: Object.fromEntries(TYPES.map((t) => [t, ['.xspro']])) }],
+                          ...(poignee ? { startIn: poignee } : {}), // rouvre le dossier du fichier déjà choisi, là où c'est permis
+                      },
+            );
         } catch (e) {
             if (e.name === 'AbortError') return;
+            if (e.name === 'TypeError' && !tout) return choisir(true); // un navigateur qui refuse ce tri
             ordinaire = true;
             fenetre();
             dire('Touchez de nouveau « Choisir mon fichier ».');
@@ -612,11 +634,14 @@
             dire('La lecture gardée n’a pas pu être effacée. Réessayez.', true);
         }
     }
+    const AIDE_CHOIX =
+        '<p class="s">Dans Drive (menu ☰ de la fenêtre qui s’affiche), touchez la loupe et tapez « xspro » : il ne reste que vos fichiers.</p><p class="s"><button class="lien" data-tout="1">Il n’apparaît pas ou reste grisé ? Montrer tous les fichiers</button></p>';
     const quand = () => (base.lu.enregistre ? 'enregistré le ' + fd(new Date(base.lu.enregistre)) : 'lu le ' + fd(new Date(base.lu.luLe)));
     function fenetre() {
-        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div><p class="s">${poignee ? '' : 'Pour actualiser, choisissez-le de nouveau. '}Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
+        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
         if (poignee) $('#fa').onclick = actualiser;
-        $('#fc').onclick = choisir;
+        $('#fc').onclick = () => choisir();
+        dlg.querySelector('[data-tout]').onclick = () => choisir(true);
         $('#ff').onclick = () => dlg.close();
         $('#fo').onclick = (e) => {
             const b = e.target;
@@ -629,7 +654,7 @@
         if (!dlg.open) dlg.showModal();
     }
     const accueil = () =>
-        `<h2>Ouvrir votre fichier</h2><p>Voyez ce qui reste à faire, préparez le message pour un apprenant ou la classe, consultez le bilan d’une période.</p>${nomSalle() ? `<p>Choisissez le fichier de « ${esc(nomSalle())} ».</p>` : ''}<div class="act"><button id="ouvrir">Choisir mon fichier</button></div><p id="fe" role="status"></p><p class="s">Votre fichier .xspro est dans Google Drive ? Ouvrez le menu ☰ de la fenêtre qui s’affiche, puis Drive.</p><p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone pour s’ouvrir sans réseau.</p>`;
+        `<h2>Ouvrir votre fichier</h2><p>Voyez ce qui reste à faire, préparez le message pour un apprenant ou la classe, consultez le bilan d’une période.</p>${nomSalle() ? `<p>Choisissez le fichier de « ${esc(nomSalle())} ».</p>` : ''}<div class="act"><button id="ouvrir">Choisir mon fichier</button></div><p id="fe" role="status"></p>${AIDE_CHOIX}<p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone pour s’ouvrir sans réseau.</p>`;
 
     // ── Affichage et navigation. Le bouton Retour du téléphone remonte d'un écran.
     function rendre() {
@@ -639,7 +664,10 @@
             ? accueil()
             : (avis ? `<p class="info or" role="status">${esc(avis)}</p>` : '') +
               (el && conseil ? ecranConseil() : el ? fiche() : cl ? liste() : classes());
-        if (!base) $('#ouvrir').onclick = choisir;
+        if (!base) {
+            $('#ouvrir').onclick = () => choisir();
+            vue.querySelector('[data-tout]').onclick = () => choisir(true);
+        }
     }
     const haut = () => scrollTo(0, 0);
     const aller = (e, remplace) => {
