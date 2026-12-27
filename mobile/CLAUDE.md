@@ -210,6 +210,18 @@ Trois choix qui méritent leur explication :
 
 ---
 
+## « Mes apprenants » (27/12/2026)
+
+`src/html/mesApprenants.html` + `src/js/atelier/mesApprenants.js` : le suivi du fichier `.xspro` du formateur, en
+consultation, choisi dans le téléphone (Google Drive compris). À ne pas défaire :
+
+- **rien du suivi ne part sur le réseau** : la politique de sécurité de la page n'autorise que le site, le script ne fait
+  aucun `fetch` ; la dernière lecture (colonnes utiles, notes comprises) reste dans IndexedDB `xedu-suivi` ;
+- `reglesSuivi.js` est **produit** depuis XSpro (`scripts/assembler-regles-suivi.js`) : ne jamais le modifier ici ;
+- `vendor/sql-asm.js` (1,4 Mo) est gardé par `sw.js` à son **premier usage** (`A_L_USAGE`), jamais téléchargé d'avance.
+
+---
+
 ## Les limites d'usage — ce ne sont pas des bugs
 
 À ne pas « réparer » plus tard. Elles sont dites au formateur dans la fiche `applicationTelephone`.

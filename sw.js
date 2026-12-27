@@ -39,15 +39,15 @@
 
 'use strict';
 
-const SW_VERSION = '2026-12-09';        // diagnostic seulement — rien n'en dépend
+const SW_VERSION = '2026-12-27';        // diagnostic seulement — rien n'en dépend
 
 // Le worker n'a pas accès à window.BASE : il déduit sa racine de sa propre adresse.
 // '/cours-interactifs/' sur GitHub Pages, '/' en local.
 const RACINE = new URL('./', self.location).pathname;
 const PAGE   = RACINE + 'src/html/suiviAtelier.html';
 // Les pages de l'appli du téléphone : « Correction en salle », « Copies papier » (serveur XEdu, 29/11/2026) et
-// l'accueil des salles XEdu (appli.html, 08/12/2026), start_url du manifeste.
-const PAGES  = new Set([PAGE, RACINE + 'src/html/copiesPapier.html', RACINE + 'src/html/appli.html']);
+// l'accueil des salles XEdu (appli.html, 08/12/2026), start_url du manifeste, et « Mes apprenants » (27/12/2026).
+const PAGES  = new Set([PAGE, RACINE + 'src/html/copiesPapier.html', RACINE + 'src/html/appli.html', RACINE + 'src/html/mesApprenants.html']);
 const COURS  = RACINE + 'parcours/cours.json';
 
 const CACHE  = 'correction-en-salle';   // nom stable : réconcilié, jamais versionné
@@ -75,6 +75,9 @@ const COQUILLE_LEGERE = [
     'src/html/appli.html',
     'src/js/atelier/appliXedu.js',
     'src/js/atelier/sessionAgent.js',
+    'src/html/mesApprenants.html',
+    'src/js/atelier/mesApprenants.js',
+    'src/js/atelier/reglesSuivi.js',
     'storage/config.json',
     'storage/provider.xedu.js',
     // Les trois providers : config.json choisit au runtime, et deploySite() (XSpro)
@@ -96,7 +99,11 @@ const COQUILLE_LOURDE = [
     'parcours/cours.json',
 ].map(c => RACINE + c);
 
-const COQUILLE = new Set([...COQUILLE_LEGERE, ...COQUILLE_LOURDE]);
+// Le lecteur de fichiers .xspro de « Mes apprenants » (1,4 Mo) : gardé à son premier usage, jamais téléchargé d'avance,
+// pour ne pas peser sur les téléphones qui ne s'en servent pas. La dernière lecture s'ouvre sans lui.
+const A_L_USAGE = ['src/js/vendor/sql-asm.js'].map(c => RACINE + c);
+
+const COQUILLE = new Set([...COQUILLE_LEGERE, ...COQUILLE_LOURDE, ...A_L_USAGE]);
 
 // ---------------------------------------------------------------------------
 // OUTILS DE CACHE

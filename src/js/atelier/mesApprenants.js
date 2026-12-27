@@ -1,0 +1,742 @@
+// ============================================================================
+// mesApprenants.js — « Mes apprenants » dans l'appli XEdu du téléphone (src/html/mesApprenants.html, 27/12/2026)
+// ============================================================================
+// Le suivi des apprenants du fichier .xspro du formateur, en consultation : classes, ce qui reste à faire, bilan d'une
+// période, message « reste à faire » prêt à envoyer. Voir, dans XSpro, docs/etude-xedu-de-poche-inscription.md.
+//
+// - LE FICHIER est choisi au téléphone (Google Drive ou la mémoire du téléphone), lu ici, JAMAIS modifié.
+// - RIEN DU SUIVI NE PART SUR LE RÉSEAU : ni au serveur XEdu, ni ailleurs. La page le garantit par sa politique de
+//   sécurité (Content-Security-Policy : seul le site lui-même est joignable) et ce fichier ne fait aucun fetch.
+// - LA DERNIÈRE LECTURE reste dans ce téléphone (IndexedDB « xedu-suivi »), pour s'ouvrir sans réseau : les seules
+//   colonnes lues par extraire(), jamais le fichier, ni ses clés et jetons. « Oublier ce fichier » l'efface.
+//   localStorage « xedu_suivi_v1 » en garde le nom, l'identité et la date, pour l'accueil (appliXedu.js).
+// - LES RÈGLES ET LES TEXTES sont ceux de XEdu au bureau : reglesSuivi.js, produit depuis XSpro. Ne rien recopier ici.
+// ============================================================================
+(function () {
+    'use strict';
+    const $ = (s) => document.querySelector(s),
+        vue = $('#vue'),
+        dlg = $('#dlg');
+    const { S, E, P, M, C, T, L, N } = window.XR;
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) + ';');
+    const svg = (p) => `<svg viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`;
+    const D = {
+        horloge: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        coche: '<path d="M4 12l5 5L20 6"/>',
+        crayon: '<path d="M4 20l1-5L16 4l4 4L9 19z"/>',
+        envoi: '<path d="M3 11l18-8-8 18-2-8z"/>',
+        croix: '<path d="M6 6l12 12M18 6L6 18"/>',
+        livre: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/>',
+        rond: '<circle cx="12" cy="12" r="8"/>',
+        cadenas: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+    };
+    // état d'un apprenant ou d'une classe, puis d'une ligne : [dessin, couleur] ; les textes viennent des règles de XEdu
+    const IT = {
+        TravailAEvaluer: ['crayon', 'moi'],
+        TravailAPublier: ['envoi', 'moi'],
+        TravailEnRetard: ['horloge', 'red'],
+        TravailARendreCeJour: ['horloge', 'or'],
+        TravailARendre: ['horloge', 'ok'],
+        AJour: ['coche', 'ok'],
+        SansTravail: ['rond', 'gris'],
+    };
+    const IL = {
+        aJour: ['coche', 'ok'],
+        renduHorsDelai: ['coche', 'or'],
+        AEvaluer: ['crayon', 'moi'],
+        aRendre: ['horloge', 'ok'],
+        aRendreCeJour: ['horloge', 'or'],
+        enRetard: ['horloge', 'red'],
+        nonRendu: ['croix', 'red'],
+        nonRenduFacultatif: ['croix', 'gris'],
+        indetermine: ['rond', 'gris'],
+        aPublier: ['envoi', 'moi'],
+        aReporter: ['envoi', 'moi'],
+        nonSuivi: ['livre', 'gris'],
+        rienARendre: ['cadenas', 'gris'],
+    };
+    const ic = ([d, c]) => `<i class="ic ${c}">${svg(D[d])}</i>`;
+    const jma = (d) => (/^\d{4}-\d\d-\d\d/.test(d || '') ? d.slice(0, 10).split('-').reverse().join('/') : '');
+    const fd = (d) => d.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+    const txt = (v) =>
+        String(v ?? '')
+            .replace(/<br\s*\/?>/gi, '\n')
+            .trim();
+
+    const CLE_RESUME = 'xedu_suivi_v1';
+    let base = null,
+        cl = null,
+        el = null,
+        filtre = 'tous',
+        bilan = false,
+        conseil = false,
+        cherche = '',
+        avis = '';
+
+    // ── La dernière lecture, gardée dans ce téléphone
+    const magasin = () =>
+        new Promise((ok, non) => {
+            const r = indexedDB.open('xedu-suivi', 1);
+            r.onupgradeneeded = () => r.result.createObjectStore('k');
+            r.onsuccess = () => ok(r.result);
+            r.onerror = () => non(r.error);
+        });
+    async function garder(faire, mode = 'readonly') {
+        const d = await magasin();
+        try {
+            return await new Promise((ok, non) => {
+                const t = d.transaction('k', mode),
+                    r = faire(t.objectStore('k'));
+                t.oncomplete = () => ok(r && r.result);
+                t.onerror = t.onabort = () => non(t.error);
+            });
+        } finally {
+            d.close();
+        }
+    }
+    const lireGarde = (k) => garder((s) => s.get(k)).catch(() => undefined);
+    const poserGarde = (k, v) => garder((s) => s.put(v, k), 'readwrite');
+
+    // ── Lire le fichier. SQLite n'est chargé qu'à ce moment : revoir la dernière lecture n'en a pas besoin.
+    let moteur = null;
+    function chargerMoteur() {
+        return (
+            moteur ||
+            (moteur = new Promise((ok, non) => {
+                const s = document.createElement('script');
+                s.src = '../js/vendor/sql-asm.js';
+                s.onload = () => ok(window.initSqlJs());
+                s.onerror = () => {
+                    moteur = null;
+                    s.remove();
+                    non(Error('Le lecteur de fichiers n’a pas pu être chargé : il faut Internet la première fois.'));
+                };
+                document.head.append(s);
+            }))
+        );
+    }
+    // Seules ces colonnes sortent du fichier. Ni jeton, ni clé de salle. L'adresse sert au seul brouillon de courriel.
+    function extraire(SQL, octets) {
+        const d = new SQL.Database(octets);
+        try {
+            const q = (s) => {
+                const st = d.prepare(s),
+                    r = [];
+                while (st.step()) r.push(st.getAsObject());
+                st.free();
+                return r;
+            };
+            const lireT = (t, cols) => {
+                const la = q(`pragma table_info(${t})`).map((c) => c.name);
+                if (!la.length) throw Error('table ' + t);
+                const ok = cols.filter((c) => la.includes(c));
+                return q(`select ${ok.join()} from ${t}${la.includes('idLigne') ? ' order by idLigne' : ''}`);
+            };
+            const contexte = (k) => {
+                try {
+                    return JSON.parse(q(`select ${k} v from contexte limit 1`)[0].v) || {};
+                } catch {
+                    return {};
+                }
+            };
+            let parcours = [];
+            try {
+                parcours = lireT('listeParcours', ['idParcours', 'numero']);
+            } catch {}
+            let periodes = [];
+            try {
+                periodes = P.lireDepuisPreferences(contexte('JSONcontextPreferencesDocument'));
+            } catch {}
+            return {
+                idDocument: contexte('JSONcontextStockageFichiers').idDocument || '',
+                periodes,
+                parcours,
+                classes: lireT('listeClasses', ['idClasse', 'classe', 'statut', 'enseignant']),
+                eleves: lireT('listeEleves', ['id', 'idClasse', 'nomPrenom', 'nom', 'prenom', 'groupe', 'aEvaluer', 'lienContact1']),
+                activites: lireT('listeActivites', ['idActivite', 'intitule', 'lienParcours', 'nonSuivi']),
+                journal: lireT('journalEleve', [
+                    'idJournal',
+                    'idEleve',
+                    'idActivite',
+                    'dateDiffusion',
+                    'dateLimite',
+                    'dateRendu',
+                    'nonRendu',
+                    'evaluation',
+                    'appreciation',
+                    'periode',
+                    'masque',
+                    'note',
+                    'noteAuto',
+                    'intitule',
+                    'contenu',
+                    'suiviEvaluations',
+                    'enSuspens',
+                    'chapitresARendre',
+                ]),
+            };
+        } finally {
+            d.close();
+        }
+    }
+    // Les états sont recalculés à chaque ouverture : « en retard » dépend du jour, pas de la lecture.
+    function poser(lu) {
+        const act = new Map(lu.activites.map((a) => [String(a.idActivite), a])),
+            num = new Map(lu.parcours.map((p) => [String(p.idParcours), p.numero])),
+            jour = E.dateDuJourJournal();
+        const lignes = lu.journal.map((l) => {
+            const a = act.get(String(l.idActivite)) || {};
+            const x = { ...l, listeActivites_lienParcours: a.lienParcours, listeActivites_nonSuivi: a.nonSuivi };
+            x.titre = txt(l.intitule) || txt(a.intitule) || 'Sans intitulé';
+            if (S.estLigneParcours(x)) x.titre = S.intituleAvecNumeroParcours(x.titre, num.get(String(a.lienParcours).trim()));
+            return { ...x, ...S.statutLigneJournal(x, jour), app: S.statutCoteApprenant(x, jour) };
+        });
+        const eleves = lu.eleves
+            .map((e) => ({ ...e, nomv: txt(e.nomPrenom) || (txt(e.nom) + ' ' + txt(e.prenom)).trim() }))
+            .filter((e) => e.nomv);
+        base = { lu, classes: lu.classes, eleves, lignes, periodes: lu.periodes, jour };
+        etats();
+    }
+    const etats = () =>
+        (base.etats = E.etatsDepuisLignes(
+            base.classes.map((c) => String(c.idClasse)),
+            base.eleves,
+            base.lignes,
+            { dateDuJour: base.jour, periodes: base.periodes },
+        ));
+    const siennes = (e) =>
+        base.lignes.filter((l) => String(l.idEleve) === String(e.id) && !Number(l.masque) && P.retenue(l.periode, base.periodes));
+    const etat = (e) => S.etatTravail(siennes(e), base.jour, { aEvaluer: !!Number(e.aEvaluer), periodes: base.periodes });
+    const nomPer = (p = base.periodes) => (p.length ? p.map((i) => P.libelles()[i]).join(', ') : 'Toutes les périodes');
+    const choixPer = () => {
+        const l = [
+                [],
+                ...[...new Set(base.lignes.map((x) => Number(x.periode) || 0))]
+                    .filter(Boolean)
+                    .sort((a, b) => a - b)
+                    .map((i) => [i]),
+            ],
+            k = base.periodes.join();
+        if (!l.some((x) => x.join() === k)) l.push(base.periodes);
+        return `<label for="per">Période</label><select id="per">${l.map((x) => `<option value="${x.join()}" ${x.join() === k ? 'selected' : ''}>${esc(nomPer(x))}</option>`).join('')}</select>`;
+    };
+    // Ce que l'apprenant a encore à rendre : son état seul, même si une autre partie du travail attend le formateur.
+    const aRendre = (l) => S.filtreRapide(l.app.statut, 'apprenants'),
+        aMoi = (l) => S.filtreRapide(l.statut, 'formateur');
+
+    // Une note peut être une formule (« (12+15)/2 ») : petit calculateur, sinon la valeur telle quelle.
+    function calcul(v) {
+        const s = String(v ?? '').trim();
+        if (!s) return '';
+        const t =
+            s
+                .replace(/^=/, '')
+                .replace(/,/g, '.')
+                .match(/\d*\.?\d+|[-+*/()]|\S/g) || [];
+        let i = 0;
+        const a = () => {
+                const x = t[i++];
+                if (x === '(') {
+                    const r = e();
+                    if (t[i++] !== ')') throw 0;
+                    return r;
+                }
+                if (x === '-') return -a();
+                if (!/^[\d.]+$/.test(x)) throw 0;
+                return +x;
+            },
+            m = () => {
+                let r = a();
+                while (t[i] === '*' || t[i] === '/') r = t[i++] === '*' ? r * a() : r / a();
+                return r;
+            },
+            e = () => {
+                let r = m();
+                while (t[i] === '+' || t[i] === '-') r = t[i++] === '+' ? r + m() : r - m();
+                return r;
+            };
+        try {
+            const r = e();
+            if (i < t.length || !isFinite(r)) throw 0;
+            return r.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+        } catch {
+            return s;
+        }
+    }
+
+    // ── Écrans
+    const ligneC = (c) => {
+        const t = base.etats.get(String(c.idClasse));
+        return `<button class="row" data-c="${esc(c.idClasse)}">${ic(IT[t.cle] || IT.AJour)}<span><strong>${esc(txt(c.classe) || 'Classe sans nom')}</strong><small>${esc(t.detail)}</small></span></button>`;
+    };
+    function classes() {
+        const v = base.classes.filter((c) => Number(c.statut) !== 2),
+            a = base.classes.filter((c) => Number(c.statut) === 2);
+        return `<h2>Mes classes</h2><p class="s">Lecture seule.</p>${choixPer()}${v.map(ligneC).join('') || '<p>Aucune classe dans ce fichier.</p>'}${a.length ? `<h3>Archivées</h3>${a.map(ligneC).join('')}` : ''}`;
+    }
+    const FI = {
+        tous: ['Tous', () => true],
+        moi: ['À faire par moi', (e) => Number(e.aEvaluer) || siennes(e).some(aMoi)],
+        eux: ['À rendre', (e) => siennes(e).some(aRendre)],
+        retard: ['En retard', (e) => siennes(e).some((l) => l.app.cleIcone === 'enRetard')],
+    };
+    const deClasse = () => base.eleves.filter((e) => String(e.idClasse) === cl),
+        classe = () => base.classes.find((c) => String(c.idClasse) === cl);
+    function compte(e) {
+        const l = siennes(e),
+            m = l.filter(aMoi).length,
+            x = l.filter(aRendre).length,
+            r = l.filter((k) => k.app.cleIcone === 'enRetard').length;
+        return (
+            [m && `${m} à faire par moi`, x && `${x} à rendre${r ? ` dont ${r} en retard` : ''}`].filter(Boolean).join(' · ') ||
+            E.ICONES_TRAVAIL.fr[etat(e).cle].title
+        );
+    }
+    const rangees = () =>
+        deClasse()
+            .filter((e) => e.nomv.toLowerCase().includes(cherche.toLowerCase()) && FI[filtre][1](e))
+            .map(
+                (e) =>
+                    `<button class="row" data-e="${esc(e.id)}">${ic(IT[etat(e).cle])}<span><strong>${esc(e.nomv)}</strong><small>${esc(compte(e))}</small></span></button>`,
+            )
+            .join('') || '<p>Aucun apprenant ici.</p>';
+    const liste = () =>
+        `<button class="ret" data-r="c">‹ Mes classes</button><h2>${esc(txt(classe().classe))}</h2><div class="act"><button data-m="classe">Envoyer le reste à faire</button><button class="alt" data-k="1">Bilan pour le conseil</button></div>${choixPer()}<div class="ch" role="group" aria-label="Filtrer">${Object.entries(
+            FI,
+        )
+            .map(([k, f]) => `<button data-f="${k}" aria-pressed="${k === filtre}">${f[0]} ${deClasse().filter(f[1]).length}</button>`)
+            .join(
+                '',
+            )}</div><label for="ch">Chercher un nom</label><input id="ch" type="search" autocomplete="off" value="${esc(cherche)}"><div id="rg">${rangees()}</div>`;
+    const enSus = (l) => {
+        const n = (k) => +(new RegExp(k + ':(\\d+)').exec(l.enSuspens || '') || [])[1] || 0;
+        return [
+            ['aCorriger', 'à corriger'],
+            ['aPublier', 'à publier'],
+            ['aReporter', 'à reporter'],
+        ]
+            .filter(([k]) => n(k))
+            .map(([k, t]) => `${n(k)} chap. ${t}`)
+            .join(', ');
+    };
+    // Les chapitres que XEdu a relevés dans le fichier ; null = pas encore relevés (fichier enregistré avant cet ajout).
+    const chapitres = (l, avant) => (S.estLigneParcours(l) ? L(l.chapitresARendre, base.jour, avant || undefined) : null);
+    const RET = { enRetard: ['en retard', 'red'], aRendreCeJour: ['à rendre aujourd’hui', 'or'] };
+    const detail = (l) => {
+        if (!S.estLigneParcours(l)) return '';
+        const c = chapitres(l);
+        return !c
+            ? '<p class="s cp">Chapitres pas encore relevés : ouvrez cette classe dans XEdu, puis enregistrez.</p>'
+            : c.length
+              ? `<ul class="cp">${c.map((x) => `<li>${esc([x.numero, x.titre].filter(Boolean).join(' '))}<small>${x.limite ? 'pour le ' + jma(x.limite) : 'sans date limite'}${RET[x.etat] ? ` · <span class="${RET[x.etat][1]}">${RET[x.etat][0]}</span>` : ''}</small></li>`).join('')}</ul>`
+              : '';
+    };
+    const travail = (l, cle, sus) => {
+        const d = jma(l.dateLimite),
+            r = jma(l.dateRendu);
+        return `<div class="row">${ic(IL[cle])}<span><strong>${esc(l.titre)}</strong><small>${esc([S.ICONES_LIGNE.fr[cle].title, sus, d && 'pour le ' + d, r && 'rendu le ' + r].filter(Boolean).join(' · '))}</small></span></div>`;
+    };
+    const parLimite = (a, b) => (a.dateLimite || '9').localeCompare(b.dateLimite || '9');
+    function fiche() {
+        const e = base.eleves.find((x) => String(x.id) === el),
+            l = siennes(e).sort(parLimite),
+            m = l.filter(aMoi),
+            x = l.filter(aRendre);
+        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button><h2>${esc(e.nomv)}</h2><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p>
+  <h3>À rendre par l’apprenant</h3>${x.map((k) => travail(k, k.app.cleIcone) + detail(k)).join('') || '<p class="s">Rien.</p>'}${x.length ? '<div class="act"><button data-m="eleve">Envoyer le reste à faire</button></div>' : ''}
+  <h3>À faire par moi</h3>${Number(e.aEvaluer) ? `<div class="row">${ic(IT.TravailAEvaluer)}<span><strong>Marqué « à évaluer » dans la liste</strong></span></div>` : ''}${m.map((k) => travail(k, k.cleIcone, enSus(k))).join('') || (Number(e.aEvaluer) ? '' : '<p class="s">Rien.</p>')}
+  <h3>Bilan des évaluations</h3>${!bilan ? `<p class="s">Masqué : votre écran peut être vu.</p><div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}`;
+    }
+    // Le bilan imprimé de XEdu : toutes les lignes de la période, par période puis date de diffusion. Sans moyenne, comme lui.
+    const bilanDe = (e) =>
+        siennes(e)
+            .sort(
+                (a, b) =>
+                    (Number(a.periode) || 99) - (Number(b.periode) || 99) || (a.dateDiffusion || '9').localeCompare(b.dateDiffusion || '9'),
+            )
+            .map(evalu)
+            .join('') || '<p>Aucune activité sur cette période.</p>';
+    const evalu = (l) => {
+        const n = calcul(l.note),
+            au = calcul(l.noteAuto),
+            v = M.listeEvaluations.fr[l.evaluation] || '',
+            et = /^\d+$/.test(v) ? v + '/20' : v,
+            p = P.libelles()[l.periode] || '',
+            det = (x) => (/[+*/()]|.-/.test(String(x ?? '').replace(/^=/, '')) ? String(x).replace(/^=/, '') : '');
+        const su = txt(l.suiviEvaluations)
+            .split(/\n\s*\n/)
+            .map((f) =>
+                f
+                    .split('\n')
+                    .map((k) => k.trim())
+                    .filter((k) => k && k !== '🔗')
+                    .join(' · '),
+            )
+            .filter(Boolean);
+        return `<div class="ev"><div><strong>${esc(l.titre)}</strong><b>${esc(n || au || et || (l.nonRendu ? 'Non rendu' : '—'))}</b></div><p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${su.length ? `<ul class="s">${su.map((k) => `<li>${esc(k)}</li>`).join('')}</ul>` : ''}</div>`;
+    };
+    function ecranConseil() {
+        const l = deClasse(),
+            i = l.findIndex((e) => String(e.id) === el),
+            e = l[i];
+        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button><h2>${esc(e.nomv)}</h2><p class="s">Bilan des évaluations, ${i + 1} sur ${l.length}</p>${choixPer()}<div class="act"><button class="alt" data-v="-1" ${i ? '' : 'disabled'}>‹ Précédent</button><button data-v="1" ${i < l.length - 1 ? '' : 'disabled'}>Suivant ›</button></div>${bilanDe(e)}`;
+    }
+
+    // ── Le message « reste à faire » : les textes des courriels de XEdu, prêts à envoyer. La page n'envoie rien elle-même.
+    function message(qui) {
+        const un = qui === 'eleve',
+            gens = un ? base.eleves.filter((e) => String(e.id) === el) : deClasse();
+        dlg.innerHTML = `<h2>Envoyer le reste à faire</h2><p class="s">${esc(un ? gens[0].nomv : 'Toute la classe, ' + txt(classe().classe))} · ${esc(nomPer())}</p>
+  <label class="ck"><input type="checkbox" id="mb">Seulement avant une date</label><input type="date" id="md" aria-label="Avant le" value="${S.avantLeParDefaut()}" hidden>
+  ${un ? '<label class="ck"><input type="checkbox" id="mn">Joindre notes et appréciations</label>' : '<label class="ck"><input type="checkbox" id="ms" checked>Sans les noms</label><p class="s" id="mx"></p><p class="or" id="ma" role="status" hidden></p>'}
+  <label for="mt">Message, modifiable</label><textarea id="mt"></textarea><p class="s" id="mi" role="status"></p>
+  <div class="act"><a class="bt" id="mw" target="_blank" rel="noopener">WhatsApp</a><a class="bt" id="mm" target="_blank" rel="noopener">Courriel</a><button class="alt" id="mc">Copier</button><button class="alt" id="mf">Fermer</button></div>`;
+        const adr = C.adressesValides(gens.map((e) => e.lienContact1)),
+            t = $('#mt'),
+            dit = (x) => ($('#mi').textContent = x);
+        let court = true;
+        const copier = async () => {
+            try {
+                await navigator.clipboard.writeText(t.value);
+                dit('Message copié.');
+            } catch {
+                t.focus();
+                t.select();
+                dit('Copie refusée par le navigateur : le texte est sélectionné, copiez-le.');
+            }
+        };
+        const liens = () => {
+            const m = C.construireMailto({
+                adresses: adr,
+                sujet: un ? 'Point sur vos activités' : 'Suivi des activités, ' + txt(classe().classe),
+                corps: t.value,
+            });
+            court = !m.tronque;
+            $('#mm').href = m.url;
+            $('#mw').href = 'https://wa.me/?text=' + encodeURIComponent(t.value);
+            for (const i of ['#mw', '#mm', '#mc']) $(i).hidden = !t.value;
+            dit(
+                !t.value
+                    ? 'Rien à rendre : aucun message.'
+                    : adr.length
+                      ? `Courriel : ${adr.length} adresse${adr.length > 1 ? 's, en copie cachée' : ''}.`
+                      : 'Aucune adresse dans le fichier : à ajouter dans le courriel.',
+            );
+        };
+        const faire = () => {
+            const avant = $('#mb').checked && $('#md').value,
+                notes = un && $('#mn').checked;
+            $('#md').hidden = !$('#mb').checked;
+            const l = gens.map((e) => ({
+                nomPrenom: e.nomv,
+                journal: siennes(e)
+                    .filter((x) => (avant ? S.resteAFaireAvantLe(x, avant, base.jour) : aRendre(x)))
+                    .sort(parLimite)
+                    .map((x) => ({
+                        idActivite: x.idActivite,
+                        intitule: x.titre,
+                        contenu: x.contenu,
+                        parcours: S.estLigneParcours(x),
+                        indexStatut: x.app.statut,
+                        statut: M.listeStatutJournalActivite.fr[x.app.statut],
+                        dateLimite: (x.dateLimite || '').slice(0, 10),
+                        chapitresOuverts: chapitres(x, avant),
+                        ...(notes ? { note: x.note, appreciation: x.appreciation, suiviEvaluations: x.suiviEvaluations } : {}),
+                    })),
+            }));
+            if (un) t.value = l[0].journal.length ? T.individuel(l[0].nomPrenom, l[0].journal) : '';
+            else {
+                const sans = $('#ms').checked,
+                    m = sans
+                        ? N(l, { classe: txt(classe().classe), enseignant: txt(classe().enseignant), dateDuJour: base.jour })
+                        : { texte: T.groupe(l, txt(classe().enseignant)), rares: [] };
+                t.value = m.texte;
+                $('#mx').textContent = sans
+                    ? 'Le travail à rendre, sans dire par qui. Aucune note.'
+                    : 'Le message nomme chaque apprenant et ses retards : toute personne qui le reçoit les lit. Il ne contient aucune note.';
+                $('#ma').hidden = !m.rares.length;
+                $('#ma').textContent = m.rares.length
+                    ? `Attention, la classe peut deviner de qui il s’agit. Un ou deux élèves seulement doivent encore rendre : ${m.rares.join(' ; ')}.`
+                    : '';
+            }
+            liens();
+        };
+        $('#mb').onchange = $('#md').onchange = faire;
+        $(un ? '#mn' : '#ms').onchange = faire;
+        t.oninput = liens;
+        $('#mc').onclick = copier;
+        $('#mf').onclick = () => dlg.close();
+        $('#mm').onclick = () => {
+            if (!court) copier();
+        };
+        faire();
+        dlg.showModal();
+        dlg.scrollTop = 0;
+    }
+
+    // ── Choisir et actualiser le fichier
+    // showOpenFilePicker (Chrome) rend une « poignée » que l'on garde : Actualiser relit alors le même fichier sans le
+    // rechoisir. Ailleurs, ou si elle échoue, le champ de fichier ordinaire : il faut le rechoisir, rien d'autre ne change.
+    const PROGRESSIF = typeof window.showOpenFilePicker === 'function';
+    let poignee = null,
+        ordinaire = !PROGRESSIF;
+    const salleVoulue = () => new URLSearchParams(location.search).get('salle');
+    const nomSalle = () => {
+        const s = window.SessionAgent.salles().find((x) => x.salle.idSalle === salleVoulue());
+        return s ? s.salle.nom : '';
+    };
+    const dire = (t, err) => {
+        const z = $('#fe');
+        if (z) {
+            z.textContent = t;
+            z.className = err ? 'err' : 's';
+        }
+    };
+    async function lireFichier(f, h) {
+        dire('Lecture de « ' + f.name + ' »…');
+        let octets;
+        try {
+            octets = new Uint8Array(await f.arrayBuffer());
+        } catch {
+            throw Error(
+                'Le téléphone n’a pas pu ouvrir ce fichier. S’il est dans Drive, vérifiez le réseau, ou téléchargez-le d’abord sur le téléphone.',
+            );
+        }
+        if (String.fromCharCode(...octets.slice(0, 15)) !== 'SQLite format 3') throw Error('Ce n’est pas un fichier .xspro.');
+        const SQL = await chargerMoteur();
+        let lu;
+        try {
+            lu = extraire(SQL, octets);
+        } catch {
+            throw Error('Ce fichier ne contient pas de suivi des apprenants lisible.');
+        }
+        // Certains téléphones donnent l'heure de l'ouverture au lieu de celle de l'enregistrement : on ne l'affiche pas alors.
+        const mtn = Date.now();
+        lu.nom = f.name;
+        lu.luLe = mtn;
+        lu.enregistre = f.lastModified && mtn - f.lastModified > 120000 ? f.lastModified : null;
+        const meme = base && base.lu.idDocument && base.lu.idDocument === lu.idDocument,
+            per = meme ? base.periodes : null;
+        poser(lu);
+        if (per) {
+            base.periodes = per;
+            etats();
+        }
+        if (!meme || (cl && !classe()) || (el && !base.eleves.some((e) => String(e.id) === el))) {
+            cl = el = null;
+            conseil = false;
+            history.replaceState(null, '');
+        }
+        bilan = false;
+        filtre = 'tous';
+        cherche = '';
+        poignee = h || null;
+        const s = salleVoulue();
+        avis = s && s !== lu.idDocument ? `Ce fichier n’est pas celui de la salle${nomSalle() ? ' « ' + nomSalle() + ' »' : ''}.` : '';
+        if (dlg.open) dlg.close();
+        rendre();
+        try {
+            await poserGarde('lecture', lu);
+            await poserGarde('poignee', poignee);
+            localStorage.setItem(
+                CLE_RESUME,
+                JSON.stringify({ nom: lu.nom, idDocument: lu.idDocument, enregistre: lu.enregistre, luLe: lu.luLe }),
+            );
+        } catch (e) {
+            avis = 'Ce téléphone n’a pas pu garder la lecture : il faudra rouvrir le fichier la prochaine fois.';
+            rendre();
+        }
+    }
+    async function choisir() {
+        if (ordinaire) {
+            $('#fi').value = '';
+            $('#fi').click();
+            return;
+        }
+        let h;
+        try {
+            [h] = await window.showOpenFilePicker();
+        } catch (e) {
+            if (e.name === 'AbortError') return;
+            ordinaire = true;
+            fenetre();
+            dire('Touchez de nouveau « Choisir mon fichier ».');
+            return;
+        }
+        let f;
+        try {
+            f = await h.getFile();
+        } catch {
+            ordinaire = true;
+            fenetre();
+            dire('Ce fichier n’a pas pu être ouvert ainsi. Touchez de nouveau « Choisir mon fichier ».', true);
+            return;
+        }
+        try {
+            await lireFichier(f, h);
+        } catch (e) {
+            if (!dlg.open) fenetre();
+            dire(e.message, true);
+        }
+    }
+    async function actualiser() {
+        if (!poignee) {
+            choisir();
+            return;
+        }
+        try {
+            if (poignee.requestPermission && (await poignee.requestPermission({ mode: 'read' })) !== 'granted') {
+                dire('Accès au fichier refusé.', true);
+                return;
+            }
+            await lireFichier(await poignee.getFile(), poignee);
+        } catch {
+            poignee = null;
+            fenetre();
+            dire('Le fichier n’a pas pu être relu. Choisissez-le de nouveau.', true);
+        }
+    }
+    async function oublier() {
+        base = poignee = null;
+        cl = el = null;
+        conseil = bilan = false;
+        avis = '';
+        history.replaceState(null, '');
+        try {
+            localStorage.removeItem(CLE_RESUME);
+            await garder((s) => s.clear(), 'readwrite');
+            if (dlg.open) dlg.close();
+            rendre();
+        } catch {
+            rendre();
+            dire('La lecture gardée n’a pas pu être effacée. Réessayez.', true);
+        }
+    }
+    const quand = () => (base.lu.enregistre ? 'enregistré le ' + fd(new Date(base.lu.enregistre)) : 'lu le ' + fd(new Date(base.lu.luLe)));
+    function fenetre() {
+        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div><p class="s">${poignee ? '' : 'Pour actualiser, choisissez-le de nouveau. '}Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
+        if (poignee) $('#fa').onclick = actualiser;
+        $('#fc').onclick = choisir;
+        $('#ff').onclick = () => dlg.close();
+        $('#fo').onclick = (e) => {
+            const b = e.target;
+            if (b.dataset.sur) oublier();
+            else {
+                b.dataset.sur = 1;
+                b.textContent = 'Confirmer : effacer de ce téléphone';
+            }
+        };
+        if (!dlg.open) dlg.showModal();
+    }
+    const accueil = () =>
+        `<h2>Ouvrir votre fichier</h2><p>Voyez ce qui reste à faire, préparez le message pour un apprenant ou la classe, consultez le bilan d’une période.</p>${nomSalle() ? `<p>Choisissez le fichier de « ${esc(nomSalle())} ».</p>` : ''}<div class="act"><button id="ouvrir">Choisir mon fichier</button></div><p id="fe" role="status"></p><p class="s">Votre fichier .xspro est dans Google Drive ? Ouvrez le menu ☰ de la fenêtre qui s’affiche, puis Drive.</p><p class="s">Le fichier n’est jamais modifié et rien ne part sur Internet. La dernière lecture, notes comprises, reste dans ce téléphone pour s’ouvrir sans réseau.</p>`;
+
+    // ── Affichage et navigation. Le bouton Retour du téléphone remonte d'un écran.
+    function rendre() {
+        $('#src').textContent = base ? base.lu.nom + ' · ' + quand() : '';
+        $('#fichier').hidden = !base;
+        vue.innerHTML = !base
+            ? accueil()
+            : (avis ? `<p class="info or" role="status">${esc(avis)}</p>` : '') +
+              (el && conseil ? ecranConseil() : el ? fiche() : cl ? liste() : classes());
+        if (!base) $('#ouvrir').onclick = choisir;
+    }
+    const haut = () => scrollTo(0, 0);
+    const aller = (e, remplace) => {
+        ({ cl = null, el = null, conseil = false } = e);
+        bilan = false;
+        history[remplace ? 'replaceState' : 'pushState']({ cl, el, conseil }, '');
+        rendre();
+        haut();
+    };
+    window.addEventListener('popstate', (e) => {
+        if (!base) return;
+        ({ cl = null, el = null, conseil = false } = e.state || {});
+        if ((cl && !classe()) || (el && !base.eleves.some((x) => String(x.id) === el))) cl = el = null;
+        bilan = false;
+        if (dlg.open) dlg.close();
+        rendre();
+        haut();
+    });
+    // Le lien « ‹ » mène à l'écran parent, qui est toujours l'entrée précédente de l'historique.
+    const remonter = () => history.back();
+    $('#fichier').onclick = fenetre;
+    $('#fi').onchange = async (e) => {
+        const f = e.target.files[0];
+        if (!f) return;
+        try {
+            await lireFichier(f);
+        } catch (x) {
+            dire(x.message, true);
+        }
+    };
+    vue.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b || !base) return;
+        const d = b.dataset;
+        if (d.m) message(d.m);
+        else if (d.k || d.v) {
+            const l = deClasse();
+            if (l.length)
+                aller({ cl, el: String(l[d.k ? 0 : l.findIndex((x) => String(x.id) === el) + Number(d.v)].id), conseil: true }, !!d.v);
+        } else if (d.f) {
+            filtre = d.f;
+            rendre();
+        } else if (d.b) {
+            bilan = d.b === '1';
+            rendre();
+        } else if (d.c) {
+            filtre = 'tous';
+            cherche = '';
+            aller({ cl: d.c });
+        } else if (d.e) aller({ cl, el: d.e });
+        else if (d.r) remonter();
+    });
+    vue.addEventListener('input', (e) => {
+        if (e.target.id === 'ch') {
+            cherche = e.target.value;
+            $('#rg').innerHTML = rangees();
+        }
+    });
+    vue.addEventListener('change', (e) => {
+        if (e.target.id === 'per') {
+            base.periodes = P.normaliser(e.target.value.split(','));
+            etats();
+            rendre();
+        }
+    });
+    // Quitter l'appli remasque les notes ; y revenir un autre jour recalcule les retards.
+    document.addEventListener('visibilitychange', () => {
+        if (!base) return;
+        if (document.hidden) {
+            if (conseil) aller({ cl }, true);
+            else if (bilan) {
+                bilan = false;
+                rendre();
+            }
+        } else if (base.jour !== E.dateDuJourJournal()) {
+            const p = base.periodes;
+            poser(base.lu);
+            base.periodes = p;
+            etats();
+            rendre();
+        }
+    });
+
+    (async () => {
+        history.replaceState(null, '');
+        const lu = await lireGarde('lecture');
+        if (lu) {
+            try {
+                poser(lu);
+                poignee = (await lireGarde('poignee')) || null;
+            } catch {
+                base = null;
+            }
+        }
+        const s = salleVoulue();
+        if (base && s && s !== base.lu.idDocument)
+            avis = `Ce fichier n’est pas celui de la salle${nomSalle() ? ' « ' + nomSalle() + ' »' : ''}.`;
+        rendre();
+    })();
+})();

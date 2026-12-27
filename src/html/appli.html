@@ -34,7 +34,7 @@
         details.ax-carte[open] > summary { margin-bottom: 0.25rem; }
         .ax-meta { font-size: 0.8rem; color: #5d6d7e; margin: 0 0 0.75rem 0; }
         .ax-serveur { font-size: 0.75rem; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.04em; margin: 1rem 0 0.4rem 0.2rem; }
-        .ax-geste { display: block; width: 100%; text-align: left; padding: 0.8rem 1rem; margin: 0.4rem 0 0 0; border-radius: 8px;
+        .ax-geste { display: block; box-sizing: border-box; width: 100%; text-decoration: none; font-family: inherit; text-align: left; padding: 0.8rem 1rem; margin: 0.4rem 0 0 0; border-radius: 8px;
                     border: 1px solid #c9dcef; background: #f4f9ff; color: #1b4f72; font-size: 1rem; font-weight: 600; cursor: pointer; }
         .ax-geste small { display: block; font-weight: 400; color: #5d6d7e; font-size: 0.8rem; margin-top: 0.15rem; }
         .ax-ligne { display: flex; gap: 0.5rem; }
@@ -51,9 +51,11 @@
 <body>
 <div class="ax-page">
     <div class="ax-titre">📱 XEdu</div>
-    <p class="ax-sous">Corriger en salle, corriger une question par son QR, photographier des copies.</p>
+    <p class="ax-sous">Suivre vos apprenants, corriger en salle, photographier des copies.</p>
 
     <div class="ax-message" id="ax-message" hidden></div>
+
+    <div id="ax-suivi"></div>
 
     <div id="ax-salles"></div>
 

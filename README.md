@@ -51,6 +51,8 @@ cours-interactifs/                         # Racine du dépôt (servie sur GitHu
 │   │   ├── vendor/                        #   Bibliothèques tierces embarquées (jamais de CDN :
 │   │   │   │                              #   le site doit tourner hors-ligne et en Electron)
 │   │   │   ├── qrcode-generator.js        #     Générateur de QRCode (K. Arase, MIT)
+│   │   │   ├── sql-asm.js                 #     Lecteur SQLite (sql.js 1.13.0, MIT), chargé à la demande
+│   │   │   │                              #     par « Mes apprenants » (src/html/mesApprenants.html)
 │   │   │   └── jsqr.js                      #     Lecteur de QRCode (jsQR, Apache-2.0),
 │   │   │                                  #     chargé à la demande par l'outil formateur
 │   │   └── core/
