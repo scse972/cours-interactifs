@@ -1646,6 +1646,29 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const { nonSuivi, rienARendre } = lireEnSuspens(ligne?.enSuspens);
         return statutLigneJournal({ ...ligne, enSuspens: formaterEnSuspens({ nonSuivi, rienARendre }) }, dateDuJour);
       }
+      var MOTS_SANS_NOTE = {
+        nonRendu: "Non rendu",
+        nonRenduFacultatif: "Non rendu",
+        enRetard: "En retard",
+        aRendreCeJour: "À rendre aujourd’hui",
+        aRendre: "En cours",
+        AEvaluer: "À évaluer",
+        aPublier: "Corrigé, à publier",
+        aReporter: "Corrigé, à reporter",
+        nonSuivi: "Non suivi",
+        rienARendre: "Rien à rendre"
+      };
+      function etatSansNote(ligne, dateDuJour) {
+        const l = ligne || {};
+        const jma = (d) => /^\d{4}-\d\d-\d\d/.test(d || "") ? d.slice(0, 10).split("-").reverse().join("/") : "";
+        const du = statutCoteApprenant(l, dateDuJour).cleIcone;
+        const cle = l.nonRendu ? l.dateLimite ? "nonRendu" : "nonRenduFacultatif" : ["enRetard", "aRendreCeJour"].includes(du) ? du : statutLigneJournal(l, dateDuJour).cleIcone;
+        const limite = jma(l.dateLimite), rendu = jma(l.dateRendu);
+        const date = rendu ? "rendu le " + rendu : !["nonRendu", "nonRenduFacultatif", "enRetard", "aRendreCeJour", "aRendre"].includes(cle) ? "" : !limite ? "pas de date limite" : cle === "enRetard" || cle === "nonRendu" ? "date limite : " + limite : "pour le " + limite;
+        const suspens = lireEnSuspens(l.enSuspens);
+        const attente = [["aCorriger", "à corriger"], ["aPublier", "à publier"], ["aReporter", "à reporter"]].filter(([c]) => suspens[c]).map(([c, t]) => `${suspens[c]} chap. ${t}`).join(", ");
+        return { cle, mot: MOTS_SANS_NOTE[cle] || (rendu ? "Rendu, sans note" : "Sans note"), date, attente };
+      }
       var ETATS_TRAVAIL = {
         AJour: 0,
         TravailARendre: 1,
@@ -1773,6 +1796,7 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         avantLeParDefaut,
         resteAFaireAvantLe,
         statutCoteApprenant,
+        etatSansNote,
         resumeFiltreImpression,
         ETATS_TRAVAIL,
         PRIORITE_TRAVAIL,
