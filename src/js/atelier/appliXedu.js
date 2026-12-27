@@ -80,13 +80,50 @@ const AppliXedu = (function () {
                     ${saSalle && saSalle.api === api && saSalle.salle === salle ? boutonSuivi(lu, salle.idSalle) : ''}
                     ${gestes.map((g) => `<button class="ax-geste" type="button" data-page="${g.page}" data-plus='${JSON.stringify(g.plus || {})}' data-api="${echapper(api)}" data-salle="${echapper(salle.idSalle)}">${g.titre}<small>${g.aide}</small></button>`).join('')
                     || '<p class="ax-meta">Aucun geste permis : voir le formateur.</p>'}
+                    <button class="ax-quitter" type="button" data-quitter="${echapper(salle.idSalle)}" data-api="${echapper(api)}" data-nom="${echapper(salle.nom)}">Quitter cette salle</button>
                 </div>`;
             });
         });
         zone.innerHTML = html;
+        zone.querySelectorAll('[data-quitter]').forEach((b) => b.addEventListener('click', () => quitter(b)));
         zone.querySelectorAll('[data-page]').forEach((b) => b.addEventListener('click', () => {
             window.location.href = SessionAgent.adressePage(b.dataset.page, b.dataset.api, b.dataset.salle, JSON.parse(b.dataset.plus || '{}'));
         }));
+    }
+
+    /** Les copies de cette salle photographiées ici et pas encore parties (la file de copiesPapier.js, lue sans la créer). */
+    function copiesEnAttente(api, idSalle) {
+        return new Promise((fin) => {
+            let r;
+            try { r = indexedDB.open('xedu-copies-papier', 1); } catch (_) { return fin(0); }
+            r.onupgradeneeded = () => r.transaction.abort();   // aucune file sur ce téléphone
+            r.onerror = (e) => { e.preventDefault(); fin(0); };
+            r.onsuccess = () => {
+                const db = r.result, q = db.transaction('file', 'readonly').objectStore('file').getAll();
+                q.onerror = () => { db.close(); fin(0); };
+                // Une copie en cours (« brouillon ») n'a pas encore sa salle : elle compte aussi.
+                q.onsuccess = () => { db.close(); fin(q.result.filter((e) => e.etat === 'brouillon' ? (e.pages || []).length
+                    : e.etat !== 'envoyee' && e.salle && e.salle.api === api && e.salle.idSalle === idSalle).length); };
+            };
+        });
+    }
+
+    async function quitter(bouton) {
+        const { api, nom, quitter: idSalle } = bouton.dataset;
+        // config.js remplace confirm() par une boîte de la page, qui répond par une promesse.
+        const n = await copiesEnAttente(api, idSalle);
+        if (!await window.confirm(`Quitter la salle « ${nom} » ?\n\n`
+            + (n ? `⚠ ${n > 1 ? n + ' copies photographiées ne sont pas encore parties : elles ne pourront' : '1 copie photographiée n\'est pas encore partie : elle ne pourra'} plus l'être.\n\n` : '')
+            + 'Rien n\'est effacé dans XEdu. Pour revenir, il faudra scanner un nouveau QR.')) return;
+        bouton.disabled = true;
+        try {
+            await SessionAgent.quitter(api, idSalle);
+            message(`Ce téléphone a quitté la salle « ${nom} ».`, 'ok');
+        } catch (e) {
+            message(e.injoignable ? 'Pas de réseau : la salle n\'a pas été quittée. Réessayez une fois connecté.' : 'La salle n\'a pas été quittée : ' + e.message + '.', 'erreur');
+        }
+        afficher();
+        window.scrollTo(0, 0);
     }
 
     async function rejoindre(code) {

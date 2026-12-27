@@ -81,6 +81,20 @@ const SessionAgent = (function () {
         return erreurs;
     }
 
+    /** Quitte une salle : le serveur en retire ce téléphone. Rien n'est effacé dans XEdu ; un nouveau QR y ramène. */
+    async function quitter(api, idSalle) {
+        const t = lire();
+        if (!t[api]) return;
+        try {
+            t[api].salles = (await appel(api, 'POST', 'agents/quitter', { corps: { idSalle }, agent: t[api] })).salles || [];
+        } catch (e) {
+            if (e.code === 'ROUTE_INCONNUE') throw new Error('ce serveur XEdu doit être mis à jour pour quitter une salle d\'ici. En attendant, le formateur peut retirer ce téléphone dans XEdu');
+            if (e.status !== 401) throw e;
+            delete t[api];   // déjà retiré de ce serveur
+        }
+        ecrire(t);
+    }
+
     function oublier(api) { const t = lire(); delete t[api]; ecrire(t); }
 
     /** Toutes les salles suivies : [{ api, agent: { idAgent, nom }, salle }]. */
@@ -150,7 +164,7 @@ const SessionAgent = (function () {
         } catch (_) { return false; }
     }
 
-    return { sitePersonnel, apiDuSite, appairer, rafraichir, rafraichirTout, oublier, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, telephoneDeSalle, appel, _lire: lire };
+    return { sitePersonnel, apiDuSite, appairer, rafraichir, rafraichirTout, oublier, quitter, salles, activer, activerDepuisAdresse, adressePage, sallePourSlug, aLeGeste, telephoneDeSalle, appel, _lire: lire };
 })();
 
 window.SessionAgent = SessionAgent;
