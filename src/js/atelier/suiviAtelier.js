@@ -30,6 +30,8 @@ const REGLE_HORS_CONSIGNE = 'texte(10)';
 
 // Les remarques déjà écrites depuis ce téléphone, proposées d'un toucher dans « Suivi du chapitre ».
 const CLE_PHRASES = 'xedu_phrases_suivi';
+// « Par parcours » ou « Par apprenant » : le dernier choix de ce téléphone.
+const CLE_VUE = 'xedu_correction_vue';
 
 const SuiviAtelier = {
 
@@ -40,6 +42,8 @@ const SuiviAtelier = {
     agent: null,      // le téléphone d'une salle XEdu (sessionAgent.js), sinon null
     contexte: null,   // question en cours d'évaluation
     flux: null,       // flux caméra en cours, à couper en quittant l'écran de scan
+    _parcoursOuvert: '',   // le parcours dont on regarde la liste ; `slug`, lui, est celui de la question ouverte
+    _toutVoir: {},    // listes dont le filtre est levé : parcours, apprenants, questions
     _venuDe: null,    // d'où l'on a ouvert la question : 'scan', 'repli' ou 'choix'
     _lectureEnCours: false,   // une charge est en cours de résolution
     _decodeur: null,  // chargement du décodeur de QRCode, à la demande
@@ -50,6 +54,7 @@ const SuiviAtelier = {
 
     async init() {
         this.slug = new URLSearchParams(window.location.search).get('parcours') || '';
+        this._parcoursOuvert = this.slug;
         this._brancher();
 
         // 📱 Le téléphone d'une salle XEdu (appli.html, 08/12/2026) : l'adresse nomme la salle, l'agent signe.
@@ -97,6 +102,19 @@ const SuiviAtelier = {
             const champ = document.getElementById('champ-bonus');
             champ.value = Math.min(20, Math.max(-20, (Number(champ.value) || 0) + Number(b.dataset.pas)));
         }));
+        document.querySelectorAll('#choix-vues button').forEach(b => b.addEventListener('click', () => {
+            try { localStorage.setItem(CLE_VUE, b.dataset.vue); } catch (_) { /* stockage refusé */ }
+            this._vue = b.dataset.vue;
+            document.getElementById('champ-nom').value = '';
+            this._listes();
+        }));
+        document.getElementById('champ-nom').addEventListener('input', () => this._dessinerListe());
+        document.querySelectorAll('#repli-nav button').forEach(b => b.addEventListener('click', () => this._changerEleve(Number(b.dataset.pas))));
+        document.getElementById('repli-qui').addEventListener('change', (e) => this._changerEleve(0, Number(e.target.value)));
+        // Le téléphone ressort de la poche : la liste affichée est relue.
+        document.addEventListener('visibilitychange', () => {
+            if (!document.hidden && !document.querySelector('[data-ecran="choix"]').hidden) this._listes();
+        });
         document.getElementById('btn-suivant').addEventListener('click', () => this._suivant());
         document.getElementById('lien-ar').addEventListener('click', () => this._donnerAR());
         document.getElementById('lien-revoir').addEventListener('click', () => this._ecran('eval'));
@@ -179,8 +197,12 @@ const SuiviAtelier = {
         return slug ? `?parcours=${encodeURIComponent(slug)}` : window.location.pathname;
     },
 
-    _allerParcours(slug) {
-        window.location.href = this._adresseParcours(slug);
+    /** Travailler dans ce parcours : l'adresse et le titre suivent. */
+    async _surParcours(slug) {
+        if (slug === this.slug) return;
+        this.slug = slug;
+        this._remplacerAdresse();
+        await this._chargerIdentite();
     },
 
     _remplacerAdresse() {
@@ -297,14 +319,11 @@ const SuiviAtelier = {
             this._quitterQuestion = avant === 'scan' ? () => this._scan() : this._venuDe === 'repli' ? liste : () => this._choix();
         }
         if (!window.BarreAppli) return;
-        // Un parcours choisi : « ‹ » revient aux parcours, une autre adresse.
-        if (nom === 'choix') return this.slug
-            ? BarreAppli.retour(() => window.location.replace(this._adresseParcours('')), { parHistorique: false })
-            : BarreAppli.retour(null);
+        if (nom === 'choix') return BarreAppli.retour(this._parcoursOuvert ? () => this._choix('') : null);
         if (nom === 'scan') return BarreAppli.retour(this._scanDAbord ? null : () => this._choix());
         if (nom === 'eval' || nom === 'fait') return BarreAppli.retour(() => this._quitterQuestion());
         if (nom === 'suivi') return BarreAppli.retour(() => this._quitterSuivi());
-        if (nom !== 'repli') BarreAppli.retour(null);   // « repli » : chaque niveau pose le sien (_niveau)
+        if (nom !== 'repli') BarreAppli.retour(null);   // « repli » : chaque liste pose le sien (_niveau)
     },
 
     _quitterQuestion() { this._choix(); },
@@ -444,8 +463,9 @@ const SuiviAtelier = {
     // LE PREMIER ÉCRAN — scanner, ou choisir
     // ------------------------------------------------------------------------
 
-    /** Le scan, le code dessous, puis la liste : les parcours, ou les apprenants du parcours choisi. */
-    async _choix() {
+    /** Le scan, le code dessous, puis la liste. `ouvrir` : le parcours dont on veut les apprenants, '' pour tous les parcours. */
+    async _choix(ouvrir = this._parcoursOuvert) {
+        this._parcoursOuvert = ouvrir;
         this._ecran('choix');
         const camera = this._cameraDisponible();
         document.getElementById('btn-scanner').hidden = !camera;
@@ -458,15 +478,7 @@ const SuiviAtelier = {
         form.hidden = camera;
         document.getElementById('champ-code').value = '';
         if (!camera) document.getElementById('champ-code').focus();
-
-        document.getElementById('choix-titre').textContent = this.slug ? 'Choisir un apprenant' : 'Choisir un parcours';
-        const liste = document.getElementById('liste-choix');
-        liste.innerHTML = '<p>Chargement…</p>';
-        try {
-            if (this.slug) await this._listeApprenants(liste); else await this._listeParcours(liste);
-        } catch (e) {
-            liste.innerHTML = '<p class="sa-message sa-message-erreur">Liste illisible pour le moment : vérifiez le réseau.</p>';
-        }
+        await Promise.all([this._surParcours(ouvrir), this._listes()]);
     },
 
     _montrerCode() {
@@ -475,35 +487,229 @@ const SuiviAtelier = {
         if (!form.hidden) document.getElementById('champ-code').focus();
     },
 
-    async _listeParcours(liste) {
-        const donnees = await staticJson.get('/parcours/cours.json');
-        const parcours = (donnees && Array.isArray(donnees.parcours)) ? donnees.parcours : [];
-        if (!parcours.length) {
-            liste.innerHTML = '<p class="sa-message sa-message-erreur">Aucun parcours publié.</p>';
-            return;
+    // ------------------------------------------------------------------------
+    // LES LISTES — ce qui attend d'abord, et pourquoi le reste n'y est pas
+    // ------------------------------------------------------------------------
+    // Trois listes sur le même écran : les parcours, les apprenants de toute la salle, ou ceux d'un parcours. Chacune ne
+    // montre que ce qui attend une correction ou est en cours ; le reste est compté et expliqué dessous, avec « Tout voir ».
+    // Les comptes sont ceux de XEdu (etatCopies.js). Là où il faudrait lire toutes les copies entières pour les avoir
+    // (mode Personnel, XEdu de bureau), les listes d'ensemble n'en donnent pas : seul le parcours ouvert est compté.
+
+    async _listes() {
+        const slug = this._parcoursOuvert;
+        if (!this._vue) try { this._vue = localStorage.getItem(CLE_VUE); } catch (_) { /* stockage refusé */ }
+        const vue = slug ? 'parcours:' + slug : this._vue === 'apprenants' ? 'apprenants' : 'parcours';
+        document.getElementById('choix-vues').hidden = !!slug;
+        document.querySelectorAll('#choix-vues button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vue === vue)));
+
+        // Relue sur place, la liste reste affichée ; une autre liste l'efface.
+        if (this._liste?.vue !== vue) {
+            this._liste = null;
+            document.getElementById('champ-nom').value = '';
+            document.getElementById('champ-nom').hidden = document.getElementById('choix-titre').hidden = true;
+            document.getElementById('choix-manque').textContent = document.getElementById('choix-lu').textContent = '';
+            document.getElementById('liste-choix').innerHTML = '<p>Chargement…</p>';
         }
-        liste.innerHTML = '';
-        Parcours.trierParcours(Parcours.parcoursEnLigne(parcours)).forEach(p =>
-            this._bouton(liste, p.label || p.slug, '', () => this._allerParcours(p.slug)));
+        const tour = this._tour = (this._tour || 0) + 1;
+        let liste;
+        try {
+            liste = slug ? await this._apprenantsDuParcours(slug) : vue === 'apprenants' ? await this._tousLesApprenants() : await this._tousLesParcours();
+        } catch (e) {
+            console.warn('[Correction] liste illisible :', e && e.message);
+            liste = { lignes: [], vide: 'Liste illisible pour le moment : vérifiez le réseau.', erreur: true };
+        }
+        if (tour !== this._tour) return;   // une autre liste a été demandée entre-temps
+        this._liste = { vue, ...liste };
+        this._dessinerListe();
     },
 
-    async _listeApprenants(liste) {
-        const inscrits = (await storage.get(`${this.slug}:teacher:users_list`) || [])
-            .filter(u => u.type !== 'teacher');
+    /** Les parcours en ligne et l'état de leurs copies : `lu` null si le compter demanderait de tout lire, undefined si illisible. */
+    async _parcoursLus() {
+        const donnees = await staticJson.get('/parcours/cours.json');
+        if (!donnees) throw new Error('cours.json illisible');
+        const parcours = Parcours.trierParcours(Parcours.parcoursEnLigne(Array.isArray(donnees.parcours) ? donnees.parcours : []));
+        const lire = (p) => EtatCopies.duParcours(p.slug, { siRapide: true }).catch(() => undefined);
+        // Le premier dit si ce serveur sait compter ; les autres suivent ensemble.
+        const premier = parcours.length ? await lire(parcours[0]) : null;
+        const autres = premier === null ? parcours.slice(1).map(() => null) : await Promise.all(parcours.slice(1).map(lire));
+        const publies = new Set(parcours.map(p => p.slug));
+        return { parcours: parcours.map((p, i) => ({ slug: p.slug, label: p.label || p.slug, lu: i ? autres[i - 1] : premier })),
+                 absents: this.agent ? this.agent.slugs.filter(s => !publies.has(s)).length : 0 };
+    },
 
-        // 👁 Même règle qu'au tableau de bord : l'apprenant de simulation ne figure dans
-        // une liste À CHOISIR que s'il a réellement quelque chose.
-        const apprenants = window.Simulation
-            ? await Simulation.masquerSiVide(this.slug, inscrits)
-            : inscrits;
+    async _tousLesParcours() {
+        const { parcours, absents } = await this._parcoursLus();
+        const lignes = parcours.map(p => {
+            const ligne = { libelle: p.label, action: () => this._choix(p.slug) };
+            if (!p.lu) return { ...ligne, rang: 2, detail: p.lu === null ? '' : 'état des copies non lu' };
+            const eleves = p.lu.eleves, b = this._bilan(eleves.flatMap(e => e.chapitres));
+            const n = eleves.filter(e => e.chapitres.some(c => c.etat === 'enCours')).length;
+            const illisibles = eleves.filter(e => e.illisible).length;
+            return { ...ligne, ...this._compte(b, n ? `${n} apprenant${n > 1 ? 's' : ''} en cours` : '', illisibles),
+                     cause: b.commences ? 'solde' : 'vierge' };
+        });
+        return { type: 'parcours', lignes, lu: this._lecture(parcours.map(p => p.lu)),
+            vide: 'Seuls paraissent les parcours avec une réponse à corriger ou un chapitre en cours.',
+            aucun: 'Aucun parcours publié.',
+            manque: (absents ? `${absents} parcours de cette salle ${absents > 1 ? 'ne sont pas publiés' : 'n\'est pas publié'}. ` : '')
+                + 'Un parcours manque ? Il doit être publié' + (this.agent
+                    ? ', et ajouté à la salle et à ce téléphone, dans XEdu : Copies à corriger, 📱.' : ' dans XEdu.') };
+    },
 
-        if (!apprenants.length) {
-            liste.innerHTML = '<p class="sa-message sa-message-erreur">Aucun apprenant dans ce parcours.</p>';
-            return;
+    async _tousLesApprenants() {
+        const { parcours } = await this._parcoursLus();
+        const parEleve = new Map();
+        await Promise.all(parcours.map(async p => {
+            p.eleves = p.lu ? p.lu.eleves : (await storage.get(`${p.slug}:teacher:users_list`) || [])
+                .filter(u => u.type !== 'teacher' && u.id !== window.Simulation?.JETON)
+                .map(u => ({ jeton: u.id, nom: u.name || u.id, classe: u.class || '', chapitres: [], nonLu: true }));
+        }));
+        // Le même apprenant dans plusieurs parcours : même jeton ET même nom.
+        parcours.forEach(p => p.eleves.forEach(e => {
+            const cle = e.jeton + '\n' + e.nom;
+            if (!parEleve.has(cle)) parEleve.set(cle, { jeton: e.jeton, nom: e.nom, classe: e.classe, parcours: [] });
+            parEleve.get(cle).parcours.push({ slug: p.slug, label: p.label, chapitres: e.chapitres, illisible: e.illisible, nonLu: e.nonLu });
+        }));
+        const lignes = [...parEleve.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { sensitivity: 'base' }))
+            .map(eleve => this._ligneEleve(eleve));
+        return { type: 'apprenants', lignes, lu: this._lecture(parcours.map(p => p.lu)),
+            vide: 'Seuls paraissent les apprenants avec une réponse à corriger ou un chapitre en cours.',
+            aucun: 'Aucun apprenant dans ces parcours.',
+            manque: 'Un apprenant manque ? Il doit être inscrit à un parcours' + (this.agent ? ' de cette salle.' : '.') };
+    },
+
+    async _apprenantsDuParcours(slug) {
+        const [lu, label] = [await EtatCopies.duParcours(slug), await this._libelleParcours(slug)];
+        const lignes = lu.eleves.map(e => this._ligneEleve({ jeton: e.jeton, nom: e.nom, classe: e.classe,
+            parcours: [{ slug, label, chapitres: e.chapitres, illisible: e.illisible }] }));
+        return { type: 'apprenants', titre: label, lignes, lu: this._lecture([lu]),
+            vide: 'Seuls paraissent les apprenants avec une réponse à corriger ou un chapitre en cours.',
+            aucun: 'Aucun apprenant dans ce parcours.', manque: 'Un apprenant manque ? Il doit être inscrit à ce parcours.' };
+    },
+
+    _ligneEleve(eleve) {
+        const chapitres = eleve.parcours.flatMap(p => p.chapitres), b = this._bilan(chapitres);
+        const n = chapitres.filter(c => c.etat === 'enCours').length;
+        const ligne = { libelle: eleve.nom, classe: eleve.classe, eleve };
+        // Sans compte (copies pas lues), l'apprenant reste dans la liste : rien ne dit qu'il n'a rien à corriger.
+        if (eleve.parcours.every(p => p.nonLu)) return { ...ligne, rang: 2, detail: '' };
+        return { ...ligne, ...this._compte(b, n ? `${n} chapitre${n > 1 ? 's' : ''} en cours` : '', eleve.parcours.filter(p => p.illisible).length) };
+    },
+
+    /** Ce qui attend dans ces chapitres : demandes de validation, tout ce qui est à faire, et si un compte manque. */
+    _bilan(chapitres) {
+        return { demandes: chapitres.reduce((n, c) => n + c.demandes, 0),
+                 aFaire: chapitres.reduce((n, c) => n + (c.aFaire ?? c.demandes), 0),
+                 inconnus: chapitres.filter(c => c.aFaire === null).length, commences: chapitres.length };
+    },
+
+    /** Le détail, la pastille et le rang d'une ligne : 0 une validation attend, 1 à corriger, 2 en cours, 3 rien. */
+    _compte({ demandes, aFaire, inconnus }, enCours, illisibles = 0) {
+        const reste = aFaire - demandes, morceaux = [];
+        if (demandes) morceaux.push(`${demandes} demande${demandes > 1 ? 's' : ''} de validation`);
+        if (reste) morceaux.push(`${reste} à corriger`);
+        if (inconnus) morceaux.push(`${inconnus} chapitre${inconnus > 1 ? 's' : ''} à corriger, nombre inconnu`);
+        if (!morceaux.length) morceaux.push('rien à corriger');
+        if (enCours) morceaux.push(enCours);
+        if (illisibles) morceaux.push(`${illisibles} copie${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`);
+        return { rang: demandes ? 0 : aFaire || inconnus ? 1 : enCours || illisibles ? 2 : 3, detail: morceaux.join(', '),
+                 pastille: aFaire ? String(aFaire) : inconnus ? '?' : '', urgent: demandes > 0 };
+    },
+
+    _lecture(lus) {
+        const faits = lus.filter(Boolean);
+        if (!faits.length) return null;
+        return { le: faits.map(l => l.luLe).sort()[0], horsLigne: faits.some(l => l.horsLigne) };
+    },
+
+    _dessinerListe() {
+        const l = this._liste;
+        if (!l) return;
+        const sansAccent = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+        const titre = document.getElementById('choix-titre'), champ = document.getElementById('champ-nom');
+        titre.hidden = !l.titre;
+        titre.textContent = l.titre || '';
+        champ.hidden = l.type !== 'apprenants' || l.lignes.length <= 8;
+        const cherche = champ.hidden ? '' : sansAccent(champ.value.trim());
+        const tout = !!this._toutVoir[l.type];
+        // Une recherche porte sur tout le monde : on doit trouver quelqu'un même si rien ne l'attend.
+        const montrees = l.lignes.filter(x => (cherche ? sansAccent(x.libelle).includes(cherche) : tout || x.rang < 3))
+            .sort((a, b) => (tout || cherche ? 0 : a.rang - b.rang));
+
+        const zone = document.getElementById('liste-choix');
+        zone.innerHTML = '';
+        if (!montrees.length) {
+            zone.innerHTML = '<div class="sa-bloc-lecture"></div>';
+            zone.firstChild.textContent = l.erreur ? l.vide : cherche ? 'Aucun apprenant de ce nom.' : !l.lignes.length ? l.aucun
+                : 'Rien à corriger pour le moment. ' + l.vide;
         }
-        liste.innerHTML = '';
-        apprenants.forEach(apprenant =>
-            this._bouton(liste, apprenant.name || apprenant.id, apprenant.class || '', () => this._repliChapitres(apprenant)));
+        const eleves = montrees.map(x => x.eleve);
+        montrees.forEach((x, i) => this._ligne(zone, x.libelle, [x.classe, x.detail].filter(Boolean).join(' · '), x,
+            x.action || (() => this._ouvrirEleve(eleves, i))));
+
+        // Pourquoi le reste n'y est pas.
+        const caches = cherche ? [] : l.lignes.filter(x => !montrees.includes(x)), manque = document.getElementById('choix-manque');
+        manque.textContent = '';
+        if (caches.length) {
+            const s = caches.length > 1 ? 's' : '', soldes = caches.filter(x => x.cause === 'solde').length, vierges = caches.length - soldes;
+            manque.append(l.type === 'parcours'
+                ? `${caches.length} parcours non affiché${s} : ` + [soldes && `${soldes} où tout est corrigé`, vierges && `${vierges} que personne n'a commencé`].filter(Boolean).join(', ') + '. '
+                : `${caches.length} apprenant${s} non affiché${s} : rien à corriger ni en cours. `);
+        }
+        if (caches.length || (tout && !cherche && l.lignes.some(x => x.rang === 3))) this._lien(manque, tout ? 'Ne voir que ce qui attend' : 'Tout voir', () => {
+            this._toutVoir[l.type] = !tout;
+            this._dessinerListe();
+        });
+        // Pas de compte d'ensemble ici : le dire, plutôt que de laisser croire que rien n'attend.
+        if (l.lignes.length && !l.lu && !l.erreur) manque.append('Ce qui attend se compte en ouvrant un parcours. ');
+        if (l.manque) {
+            const p = document.createElement('span');
+            p.style.display = 'block';
+            p.textContent = l.manque;
+            manque.append(p);
+        }
+        const lu = document.getElementById('choix-lu');
+        lu.textContent = l.lu ? `Lu à ${this._heure(l.lu.le)}${l.lu.horsLigne ? ', sans réseau depuis' : ''}. ` : '';
+        this._lien(lu, l.erreur ? 'Réessayer' : 'Actualiser', () => this._listes());
+    },
+
+    _heure(iso) {
+        const d = new Date(iso);
+        return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+    },
+
+    _lien(conteneur, texte, action) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'sa-lien';
+        b.textContent = texte;
+        b.addEventListener('click', action);
+        conteneur.append(b);
+        return b;
+    },
+
+    /** Une ligne de liste : le nom, le détail dessous, et la pastille de ce qui attend. */
+    _ligne(conteneur, libelle, detail, { pastille, urgent } = {}, action) {
+        const bouton = document.createElement('button');
+        bouton.type = 'button';
+        bouton.className = 'sa-choix sa-compte';
+        const texte = document.createElement('span');
+        texte.textContent = libelle;
+        if (detail) {
+            const petit = document.createElement('small');
+            petit.textContent = detail;
+            texte.append(petit);
+        }
+        bouton.append(texte);
+        if (pastille) {
+            const p = document.createElement('span');
+            p.className = 'sa-pastille' + (urgent ? ' sa-pastille-urgente' : '');
+            p.textContent = pastille;
+            bouton.append(p);
+        }
+        bouton.addEventListener('click', action);
+        conteneur.append(bouton);
+        return bouton;
     },
 
     // ------------------------------------------------------------------------
@@ -530,9 +736,7 @@ const SuiviAtelier = {
             const cle = cles.find(k => k.endsWith(suffixe));
             ticket = cle ? await storage.get(cle) : null;
             if (ticket) {
-                this.slug = cle.slice(0, cle.length - suffixe.length);
-                this._remplacerAdresse();
-                await this._chargerIdentite();
+                await this._surParcours(cle.slice(0, cle.length - suffixe.length));
             }
         }
         if (!ticket) {
@@ -612,11 +816,7 @@ const SuiviAtelier = {
                           "Ce parcours n'est pas suivi par les salles de ce téléphone.");
             return false;
         }
-        if (charge.slug !== this.slug) {
-            this.slug = charge.slug;
-            this._remplacerAdresse();
-            await this._chargerIdentite();
-        }
+        await this._surParcours(charge.slug);
 
         this._message(this._zoneMessage(), 'Recherche…', 'attente');
         const apprenants = await storage.get(`${this.slug}:teacher:users_list`) || [];
@@ -722,162 +922,175 @@ const SuiviAtelier = {
     },
 
     // ------------------------------------------------------------------------
-    // NAVIGATION PAR LISTE — apprenant / chapitre / question
+    // UN APPRENANT — ses parcours s'il en a plusieurs, puis ses questions
     // ------------------------------------------------------------------------
-    // Le chemin sans QRCode ni code : devant un écran en veille, ou depuis son bureau.
-    // C'est aussi le repli d'origine, quand le code ne résout pas — typiquement une
-    // coupure réseau, la clé du ticket ayant été écrite quelques secondes plus tôt sur
-    // l'appareil de l'apprenant. On perd le raccourci, pas l'échange.
-    //
-    // Les trois niveaux réutilisent le même conteneur : la page reste « un seul écran à
-    // la fois », un niveau remplaçant le précédent plutôt que de s'empiler.
+    // Le chemin sans QR code ni code : devant un écran en veille, ou depuis son bureau. « ‹ nom › » passe d'un apprenant à
+    // l'autre, dans la liste d'où l'on vient, sans y remonter.
 
-    _niveau(titre, fil, retour, ici) {
+    _niveau(titre, retour, ici) {
         this._listeOuverte = ici;   // une question ouverte d'ici y revient
         document.getElementById('repli-titre').textContent = titre;
-        const filAriane = document.getElementById('repli-fil');
-        filAriane.textContent = fil || '';
-        filAriane.hidden = !fil;
+        document.getElementById('repli-manque').textContent = '';
+        this._message('msg-repli', '');
         if (window.BarreAppli) BarreAppli.retour(retour);
         return document.getElementById('liste-apprenants');
     },
 
-    _bouton(conteneur, libelle, detail, action, discret) {
-        const bouton = document.createElement('button');
-        bouton.type = 'button';
-        bouton.className = discret ? 'sa-choix sa-choix-discret' : 'sa-choix';
-        bouton.textContent = libelle;
-        if (detail) {
-            const petit = document.createElement('small');
-            petit.textContent = detail;
-            bouton.appendChild(petit);
-        }
-        bouton.addEventListener('click', action);
-        conteneur.appendChild(bouton);
-        return bouton;
+    _ouvrirEleve(eleves, i) {
+        this._file = { eleves, i };
+        const eleve = eleves[i], choix = document.getElementById('repli-qui');
+        choix.innerHTML = '';
+        eleves.forEach((e, n) => choix.add(new Option(e.nom + (n === i ? ' ▾' : ''), n, false, n === i)));
+        document.querySelectorAll('#repli-nav button').forEach(b => { b.disabled = !eleves[i + Number(b.dataset.pas)]; });
+        choix.disabled = eleves.length < 2;
+        const ouverts = this._parcoursAMontrer(eleve);
+        if (ouverts.length === 1) return this._copie(ouverts[0].slug, eleve, () => this._choix());
+        this._sesParcours(eleve);
     },
 
-    _intertitre(conteneur, texte) {
-        const titre = document.createElement('div');
-        titre.className = 'sa-sous-titre';
-        titre.textContent = texte;
-        conteneur.appendChild(titre);
+    _changerEleve(pas, i = this._file.i + pas) {
+        if (this._file.eleves[i]) this._ouvrirEleve(this._file.eleves, i);
+    },
+
+    /** Ses parcours où quelque chose attend ou est en cours ; tous, si aucun ou si le filtre est levé. */
+    _parcoursAMontrer(eleve) {
+        const actifs = eleve.parcours.filter(p => p.nonLu || p.illisible || p.chapitres.some(c => c.etat !== 'solde'));
+        return actifs.length && !this._toutVoir.apprenants ? actifs : eleve.parcours;
+    },
+
+    /** Relu au retour d'une copie : ce qu'on vient d'y corriger n'attend plus. Sans réseau, le compte d'avant reste. */
+    async _relireEleve(eleve) {
+        await Promise.all(eleve.parcours.map(async p => {
+            const lu = await EtatCopies.duParcours(p.slug, { siRapide: true }).catch(() => null);
+            const e = lu?.eleves.find(x => x.jeton === eleve.jeton);
+            if (e) Object.assign(p, { chapitres: e.chapitres, illisible: e.illisible, nonLu: false });
+        }));
+    },
+
+    _sesParcours(eleve) {
+        const ici = async () => { await this._relireEleve(eleve); this._sesParcours(eleve); }, montres = this._parcoursAMontrer(eleve);
+        this._ecran('repli');
+        const liste = this._niveau('Choisir un parcours', () => this._choix(), ici);
+        this._tourCopie = (this._tourCopie || 0) + 1;
+        liste.innerHTML = '';
+        montres.forEach(p => {
+            const n = p.chapitres.filter(c => c.etat === 'enCours').length;
+            const compte = p.nonLu ? { detail: '' } : this._compte(this._bilan(p.chapitres), n ? `${n} chapitre${n > 1 ? 's' : ''} en cours` : '', p.illisible ? 1 : 0);
+            this._ligne(liste, p.label, compte.detail, compte, () => this._copie(p.slug, eleve, ici));
+        });
+        const caches = eleve.parcours.length - montres.length, manque = document.getElementById('repli-manque');
+        if (!caches) return;
+        manque.append(`${caches} parcours non affiché${caches > 1 ? 's' : ''} : rien à corriger ni en cours. `);
+        this._lien(manque, 'Tout voir', () => { this._toutVoir.apprenants = true; this._sesParcours(eleve); });
     },
 
     /**
-     * Les chapitres d'un apprenant, lus du parcours et non de la progression : un chapitre
-     * jamais ouvert par l'apprenant doit rester atteignable. Les consignes en attente
-     * d'AR sont hissées en tête, c'est le geste le plus fréquent.
+     * La copie d'un apprenant dans le parcours courant, chapitre par chapitre : [{ chapitre, copie, etat, introuvable }].
+     * `chapitre` est celui de SA copie (sa version), `questions` celles qu'il a reçues ; un chapitre pas commencé a `etat` null.
      */
-    async _repliChapitres(apprenant) {
-        const nom = apprenant.name || apprenant.id;
-        this._ecran('repli');
-        const liste = this._niveau('Choisir un chapitre', nom, () => this._choix(), () => this._repliChapitres(apprenant));
-        liste.innerHTML = '<p>Chargement…</p>';
-
-        const attentes = await this._attentes(apprenant.id);
-        const chapitres = await this._chapitres();
-        const progression = await storage.get(this._cleProgression(apprenant.id));
-        // 📌 Chaque copie a SA version du chapitre (lot 3, 04/12/2026) : chargée avant de compter ses questions.
-        if (window.VersionsChapitres) {
-            await window.VersionsChapitres.precharger(window.VersionsChapitres.pairesDeLaProgression(chapitres, progression));
-        }
-
-        liste.innerHTML = '';
-
-        if (attentes.length) {
-            this._intertitre(liste, 'Consignes en attente de validation');
-            attentes.forEach(attente => {
-                this._bouton(liste, `🧾 ${attente.question.title}`, attente.titreChapitre,
-                    () => this._ouvrir(apprenant.id, attente.chapitreId, attente.question.id,
-                                       attente.donnees.codeValidation));
-            });
-            this._intertitre(liste, 'Ou parcourir les chapitres');
-        }
-
-        if (!chapitres.length) {
-            this._intertitre(liste, 'Aucun chapitre dans ce parcours.');
-            return;
-        }
-
-        chapitres.forEach(chapitre => {
-            const suivi = progression?.chapters?.[chapitre.id];
-            const nb = questionsDuChapitre(chapitre, suivi).length;
-            const detail = `${nb} question${nb > 1 ? 's' : ''} · `
-                + (suivi ? this._libelleRendu(suivi.submissionStatus) : 'non commencé');
-            this._bouton(liste, chapitre.title || chapitre.id, detail,
-                        () => this._repliQuestions(apprenant, chapitre), true);
+    async _detailCopie(token) {
+        const [chapitres, progression, reglages] = await Promise.all([this._chapitres(), storage.get(this._cleProgression(token)),
+            storage.get(`${this.slug}:config:chapter_config`)]);
+        const introuvables = new Set(await VersionsChapitres.precharger(VersionsChapitres.pairesDeLaProgression(chapitres, progression)));
+        return chapitres.map(publie => {
+            const copie = progression?.chapters?.[publie.id], introuvable = introuvables.has(copie?.versionChapitre);
+            const chapitre = VersionsChapitres.configDeLaCopie(publie, copie);
+            const etat = copie ? EtatCopies.duChapitre(copie, chapitre, reglages?.[publie.id], token, introuvable) : null;
+            const questions = questionsDuChapitre(publie, copie).map(question =>
+                ({ question, donnees: copie?.questions?.[question.id], etat: etat?.questions[question.id] || 'sansReponse' }));
+            return { chapitre, copie, etat, introuvable, questions };
         });
     },
 
-    /** Les questions du chapitre, avec l'état de chacune. */
-    async _repliQuestions(apprenant, chapitre) {
-        const nom = apprenant.name || apprenant.id;
+    /** Ses questions sur un seul écran, groupées par chapitre : celles qui attendent, ou toutes. */
+    async _copie(slug, eleve, retour) {
+        const ici = () => this._copie(slug, eleve, retour), tour = this._tourCopie = (this._tourCopie || 0) + 1;
         this._ecran('repli');
-        const liste = this._niveau('Choisir une question',
-                                   `${nom} · ${chapitre.title || chapitre.id}`,
-                                   () => this._repliChapitres(apprenant),
-                                   () => this._repliQuestions(apprenant, chapitre));
+        const liste = this._niveau(eleve.parcours.find(p => p.slug === slug)?.label || slug, retour, ici);
         liste.innerHTML = '<p>Chargement…</p>';
-
-        const progression = await storage.get(this._cleProgression(apprenant.id));
-        if (window.VersionsChapitres) {
-            await window.VersionsChapitres.precharger([[chapitre, progression?.chapters?.[chapitre.id]]]);
+        let detail;
+        try {
+            await this._surParcours(slug);
+            detail = await this._detailCopie(eleve.jeton);
+        } catch (e) {
+            if (tour !== this._tourCopie) return;
+            liste.innerHTML = '';
+            return this._message('msg-repli', 'Copie illisible pour le moment : vérifiez le réseau.');
         }
-        // Les questions de CET apprenant (sa version, son tirage) : une question non tirée n'est pas à corriger.
-        const questions = questionsDuChapitre(chapitre, progression?.chapters?.[chapitre.id]);
+        if (tour !== this._tourCopie) return;   // on est déjà passé à un autre apprenant
 
-        if (!questions.length) {
-            liste.innerHTML = '<p class="sa-message sa-message-attente">Ce chapitre ne contient aucune question.</p>';
-            return;
-        }
-
+        const tout = !!this._toutVoir.questions, caches = { corrigee: 0, sansReponse: 0 };
+        let montrees = 0;
         liste.innerHTML = '';
-        if (progression?.chapters?.[chapitre.id] && this._peutSuivre()) {
-            this._bouton(liste, 'Suivi du chapitre', 'Bonus, pénalité, remarque',
-                () => this._suivi(apprenant.id, chapitre.id, nom, chapitre.title || chapitre.id, () => this._repliQuestions(apprenant, chapitre)));
-        }
-        questions.forEach(question => {
-            const donnees = progression?.chapters?.[chapitre.id]?.questions?.[question.id];
-            this._bouton(liste, `${this._pastille(donnees)} ${question.title || question.id}`,
-                        this._libelleEtatQuestion(question, donnees),
-                        () => this._ouvrir(apprenant.id, chapitre.id, question.id, null));
+        detail.forEach(({ chapitre, copie, etat, introuvable, questions }) => {
+            const attendues = questions.filter(q => !(q.etat in caches));
+            questions.forEach(q => { if (etat && q.etat in caches) caches[q.etat]++; });
+            if (!tout && !attendues.length && !introuvable && !etat?.retirees && etat?.etat !== 'enCours') return;
+            montrees++;
+            const titre = document.createElement('div');
+            titre.className = 'sa-chapitre';
+            titre.innerHTML = '<h3></h3>';
+            titre.firstChild.textContent = `${chapitre.title || chapitre.id}, ${this._libelleChapitre(etat)}`;
+            if (etat && copie && this._peutSuivre()) this._lien(titre, 'Suivi', () =>
+                this._suivi(eleve.jeton, chapitre.id, eleve.nom, chapitre.title || chapitre.id, ici))
+                .setAttribute('aria-label', `Suivi du chapitre ${chapitre.title || chapitre.id} : bonus, pénalité, remarque`);
+            liste.append(titre);
+            if (introuvable) return this._phrase(liste, 'La version de ce chapitre n\'a pas pu être chargée : ses questions ne sont pas affichées. Réessayez dans un instant.');
+
+            let zone = liste;
+            if (tout && !attendues.length && questions.length) {   // rien n'y attend : replié
+                zone = document.createElement('details');
+                zone.className = 'sa-details';
+                zone.innerHTML = '<summary></summary>';
+                zone.firstChild.textContent = `${questions.length} question${questions.length > 1 ? 's' : ''}`;
+                liste.append(zone);
+            }
+            (tout ? questions : attendues).forEach(q => this._ligne(zone, q.question.title || q.question.id, this._libelleQuestion(q),
+                q.etat === 'demande' ? { pastille: 'À valider', urgent: true } : q.etat === 'aCorriger' ? { pastille: 'À corriger' } : {},
+                () => this._ouvrir(eleve.jeton, chapitre.id, q.question.id, q.donnees?.codeValidation || null)));
+            if (!tout && !attendues.length && !etat.retirees) this._phrase(liste, 'Aucune réponse à corriger pour l\'instant.');
+            if (etat?.retirees) this._phrase(liste, `${etat.retirees} question${etat.retirees > 1 ? 's' : ''} à corriger ${etat.retirees > 1 ? 'ne sont' : 'n\'est'} plus dans ce chapitre : dans XEdu, Progression apprenant.`);
         });
+
+        if (!montrees) this._phrase(liste, detail.length ? 'Rien à corriger pour cet apprenant dans ce parcours.' : 'Aucun chapitre dans ce parcours.');
+        const manque = document.getElementById('repli-manque'), n = caches.corrigee + caches.sansReponse;
+        const vierges = detail.filter(d => !d.etat).length;
+        if (!tout && (n || vierges)) {
+            const s = (x) => (x > 1 ? 's' : '');
+            manque.append([n && `${n} question${s(n)} non affichée${s(n)} : ` + [caches.corrigee && `${caches.corrigee} déjà corrigée${s(caches.corrigee)}`,
+                caches.sansReponse && `${caches.sansReponse} sans réponse`].filter(Boolean).join(', ') + '.',
+                vierges && `${vierges} chapitre${s(vierges)} pas commencé${s(vierges)}.`].filter(Boolean).join(' ') + ' ');
+        }
+        if (tout || n || vierges) this._lien(manque, tout ? 'Ne voir que ce qui attend' : 'Tout voir', () => { this._toutVoir.questions = !tout; ici(); });
+    },
+
+    _phrase(conteneur, texte) {
+        const p = document.createElement('p');
+        p.className = 'sa-note';
+        p.textContent = texte;
+        conteneur.append(p);
+    },
+
+    _libelleChapitre(etat) {
+        if (!etat) return 'pas commencé';
+        if (etat.publie) return 'corrigé et publié';
+        return etat.rendu ? 'rendu' : etat.etat === 'solde' ? 'non rendu' : 'en cours';
+    },
+
+    _libelleQuestion({ question, donnees, etat }) {
+        const points = `${this._nombre(question.points)} point${question.points > 1 ? 's' : ''}`, donnee = ResteACorriger.reponseSaisie(donnees);
+        if (etat === 'demande') return `validation demandée, ${points}`;
+        if (etat === 'aCorriger') return `${donnee ? 'réponse à corriger' : 'sans réponse à l\'écran'}, ${points}`;
+        if (etat === 'repondue') return `réponse donnée, copie pas encore rendue, ${points}`;
+        if (etat === 'corrigee') return typeof donnees?.teacherScore === 'number'
+            ? `corrigée, ${this._nombre(donnees.teacherScore)} sur ${this._nombre(question.points)}` : `corrigée automatiquement, ${points}`;
+        return `sans réponse, ${points}`;
     },
 
     async _chapitres() {
         const donneesCours = await staticJson.get('/parcours/cours.json');
         const parcours = donneesCours?.parcours?.find(p => p.slug === this.slug);
         return parcours?.chapitres || [];
-    },
-
-    _pastille(donnees) {
-        if (!donnees) return '⚪';
-        if (donnees.manualCorrectionStatus === 'corrected' || donnees.arSaisiAt) return '✍️';
-        if (donnees.codeValidation) return '🧾';
-        if (donnees.answered) return '🔵';
-        return '⚪';
-    },
-
-    _libelleEtatQuestion(question, donnees) {
-        const bareme = `${this._nombre(question.points)} pt${question.points > 1 ? 's' : ''}`;
-        if (!donnees || !donnees.answered) return `${bareme} · non répondue`;
-        if (donnees.manualCorrectionStatus === 'corrected') {
-            return `${bareme} · corrigée ${this._nombre(donnees.teacherScore ?? 0)}/${this._nombre(question.points)}`;
-        }
-        if (donnees.codeValidation) return `${bareme} · validation demandée`;
-        if (question.correctionType === 'auto') return `${bareme} · auto-corrigée`;
-        return `${bareme} · répondue, à corriger`;
-    },
-
-    _libelleRendu(statut) {
-        return ({
-            validated: 'corrigé',
-            submitted: 'rendu',
-            late_submitted: 'rendu en retard',
-            returned_for_revision: 'à retoucher',
-            not_submitted: 'en cours'
-        })[statut] || 'en cours';
     },
 
     async _attentes(token) {
@@ -889,9 +1102,7 @@ const SuiviAtelier = {
         Object.entries(progression?.chapters || {}).forEach(([chapitreId, chapitre]) => {
             const configChapitre = parcours?.chapitres?.find(c => String(c.id) === String(chapitreId));
             Object.entries(chapitre.questions || {}).forEach(([questionId, donnees]) => {
-                if (!donnees?.codeValidation || donnees.arSaisiAt) return;
-                // Notée depuis la demande, avec ou sans AR : il n'y a plus rien à valider.
-                if (donnees.manualCorrectionStatus === 'corrected' && (donnees.correctedAt || '') >= (donnees.codeValidationAt || '')) return;
+                if (!EtatCopies.demandeOuverte(donnees)) return;
                 const question = configChapitre?.questions?.find(q => q.id === questionId);
                 if (!question) return;
                 attentes.push({
@@ -1135,6 +1346,7 @@ const SuiviAtelier = {
         if (donnees.arSaisiAt) donnees.arSaisiAt = null;
 
         await storage.set(cle, progression);
+        EtatCopies.changee(this.slug, token);
 
         this.contexte.donnees = donnees;
         document.getElementById('eval-deja').hidden = false;
@@ -1163,22 +1375,17 @@ const SuiviAtelier = {
     },
 
     _suivant() {
-        if (this._suite) return this._ouvrir(this.contexte.token, this.contexte.chapitreId, this._suite, null);
+        if (this._suite) return this._ouvrir(this.contexte.token, this._suite.chapitreId, this._suite.questionId, this._suite.code);
         this._quitterQuestion();
     },
 
-    /** La question à corriger qui suit, dans la copie et le chapitre que l'on parcourt ; null s'il n'y en a plus. */
+    /** La question à corriger qui suit dans la copie, chapitre après chapitre ; null s'il n'y en a plus. */
     async _questionSuivante() {
-        const { token, chapitreId, questionId, chapitre } = this.contexte;
-        const copie = (await storage.get(this._cleProgression(token)))?.chapters?.[chapitreId];
-        const questions = questionsDuChapitre(chapitre, copie);
-        const i = questions.findIndex(q => q.id === questionId);
-        const suite = [...questions.slice(i + 1), ...questions.slice(0, Math.max(0, i))].find(q => {
-            const d = copie?.questions?.[q.id];
-            return d?.answered && q.correctionType !== 'auto' && !d.arSaisiAt && d.manualCorrectionStatus !== 'corrected'
-                && !(q.correctionType === 'semi' && d.isCorrect === true);
-        });
-        return suite ? suite.id : null;
+        const { token, chapitreId, questionId } = this.contexte;
+        const toutes = (await this._detailCopie(token)).filter(d => !d.introuvable).flatMap(d => d.questions.map(q => ({
+            chapitreId: d.chapitre.id, questionId: q.question.id, code: q.donnees?.codeValidation || null, etat: q.etat })));
+        const i = toutes.findIndex(q => String(q.chapitreId) === String(chapitreId) && q.questionId === questionId);
+        return [...toutes.slice(i + 1), ...toutes.slice(0, Math.max(0, i))].find(q => ['demande', 'aCorriger', 'repondue'].includes(q.etat)) || null;
     },
 
     /**

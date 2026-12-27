@@ -334,6 +334,12 @@ tentatives dans la note.</p>
         correctionEnSalle: {
             titre: '✍️ Valider une correction',
             html: `
+<h4>Les listes</h4>
+<p>Par parcours ou par apprenant, seul paraît ce qui attend une correction ou est en cours : d'abord les
+demandes de validation (en orange), puis les copies rendues à corriger (en bleu). Le reste est compté sous
+la liste ; <strong>« Tout voir »</strong> le montre, pour reprendre une question corrigée ou noter une
+question sans réponse.</p>
+
 <h4>Valider</h4>
 <p>La note et l'appréciation sont <strong>enregistrées aussitôt</strong> dans la copie, à l'écran
 comme sur une feuille.</p>

@@ -44,6 +44,8 @@
     <script src="../../src/js/vendor/marked.umd.js"></script>
     <script src="../../src/js/core/reponseFormatee.js"></script>
     <script src="../../src/js/atelier/sessionAgent.js"></script>
+    <script src="../../src/js/atelier/resteACorriger.js"></script>
+    <script src="../../src/js/atelier/etatCopies.js"></script>
     <script src="../../src/js/atelier/suiviAtelier.js"></script>
     <style>
         /* Outil conçu pour un téléphone tenu à une main, en atelier :
@@ -107,6 +109,31 @@
         /* Un lien reste une cible large : 44 px de haut. */
         .sa-lien-centre { display: block; width: 100%; min-height: 44px; padding: 0.5rem; font-size: 0.95rem; text-align: center; }
         #choix-titre { margin-top: 1rem; }
+        /* Par parcours / Par apprenant : deux moitiés, celle qu'on regarde en blanc. */
+        .sa-onglets { display: flex; gap: 4px; padding: 4px; margin: 0.75rem 0; border-radius: 10px; background: #d3e2ee; }
+        .sa-onglets button { flex: 1; min-height: 44px; border: none; border-radius: 8px; background: none; color: #34495e;
+                             font-size: 0.95rem; cursor: pointer; }
+        .sa-onglets button[aria-pressed="true"] { background: white; color: #1b4f72; font-weight: 700; }
+        #champ-nom { margin-bottom: 0.75rem; }
+        /* Une ligne et ce qui y attend : orange, l'apprenant attend une validation ; bleu, une copie est à corriger. */
+        .sa-choix.sa-compte { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 56px; }
+        .sa-compte > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+        .sa-compte small { color: #5b6670; }
+        .sa-pastille { flex: none; min-width: 1.9rem; padding: 0.2rem 0.6rem; border-radius: 999px; background: #1b4f72; color: white;
+                       font-size: 0.85rem; font-weight: 700; text-align: center; box-sizing: border-box; }
+        .sa-pastille-urgente { background: #a04000; }
+        .sa-nav { display: flex; gap: 8px; margin-bottom: 0.9rem; }
+        .sa-nav button, .sa-nav select { min-height: 48px; border: none; border-radius: 8px; background: #d9e8f3; color: #1b4f72; cursor: pointer; }
+        .sa-nav button { flex: none; width: 48px; font-size: 1.6rem; line-height: 1; }
+        .sa-nav button:disabled { opacity: 0.35; cursor: default; }
+        .sa-nav select { appearance: none; -webkit-appearance: none; flex: 1; opacity: 1; min-width: 0; padding: 0 0.6rem; font-size: 1.05rem; font-weight: 700; text-align: center; text-align-last: center; }
+        .sa-chapitre { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; margin-top: 0.75rem; }
+        .sa-chapitre h3 { margin: 0; font-size: 0.95rem; color: #1b4f72; }
+        .sa-chapitre .sa-lien, .sa-note .sa-lien { min-height: 44px; padding: 0 0.25rem; font-size: 0.95rem; }
+        .sa-note .sa-lien { display: inline-block; margin: -12px 0; }   /* cible large, sans écarter les lignes du texte */
+        #msg-choix:empty { min-height: 0; margin: 0; }
+        .sa-chapitre:not(:has(.sa-lien)) { min-height: 44px; }
+        .sa-details > summary { min-height: 32px; }
         .sa-fait { font-size: 1.3rem !important; color: #1e8449 !important; margin-bottom: 0.25rem !important; }
         .sa-note { font-size: 0.9rem; color: #555; margin: 0.4rem 0 1rem 0; }
         .sa-ligne-titre { display: flex; justify-content: space-between; align-items: flex-end; }
@@ -147,7 +174,7 @@
     <!-- ── Le premier écran : scanner, ou choisir (27/12/2026) ───────────────── -->
     <!-- Un seul scan, à l'écran de l'apprenant comme sur une feuille : c'est le même QR. Le code de validation est le
          secours, sous le scan. Sans caméra (XEdu de bureau, adresse locale), c'est lui qui vient en premier : _choix.
-         La liste donne les parcours, puis les apprenants du parcours choisi. -->
+         La liste : par parcours ou par apprenant, ce qui attend d'abord ; ce qui n'y est pas est dit dessous. -->
     <section class="ecran sa-carte" data-ecran="choix" hidden>
         <button type="button" class="sa-bouton sa-grand lien-scan" id="btn-scanner">Scanner un QR code
             <small>écran de l'apprenant ou feuille</small></button>
@@ -162,8 +189,16 @@
         </form>
         <div class="sa-message" id="msg-choix" role="status"></div>
 
-        <h2 id="choix-titre">Choisir un parcours</h2>
+        <div class="sa-onglets" id="choix-vues" role="group" aria-label="Présenter la liste">
+            <button type="button" data-vue="parcours">Par parcours</button>
+            <button type="button" data-vue="apprenants">Par apprenant</button>
+        </div>
+        <h2 id="choix-titre" hidden></h2>
+        <input type="search" id="champ-nom" class="sa-champ" placeholder="Chercher un nom" aria-label="Chercher un nom"
+               autocomplete="off" spellcheck="false" hidden>
         <div id="liste-choix"></div>
+        <p class="sa-note" id="choix-manque"></p>
+        <p class="sa-note" id="choix-lu"></p>
     </section>
 
     <!-- ── Scan d'un QRCode de question ─────────────────────────────────────── -->
@@ -190,12 +225,17 @@
         <div class="sa-message" id="msg-scan" role="status"></div>
     </section>
 
-    <!-- ── Un apprenant : ses chapitres, puis les questions de l'un d'eux ───── -->
+    <!-- ── Un apprenant : ses questions, chapitre par chapitre (ou ses parcours, s'il en a plusieurs) ── -->
     <section class="ecran sa-carte" data-ecran="repli" hidden>
+        <div class="sa-nav" id="repli-nav">
+            <button type="button" data-pas="-1" aria-label="Apprenant précédent">‹</button>
+            <select id="repli-qui" aria-label="Changer d'apprenant"></select>
+            <button type="button" data-pas="1" aria-label="Apprenant suivant">›</button>
+        </div>
         <h2 id="repli-titre">—</h2>
-        <div class="sa-sous-titre" id="repli-fil" hidden></div>
         <div id="liste-apprenants"></div>
-        <div class="sa-message" id="msg-repli"></div>
+        <p class="sa-note" id="repli-manque"></p>
+        <div class="sa-message" id="msg-repli" role="status"></div>
     </section>
 
     <!-- ── Évaluation ───────────────────────────────────────────────────────── -->
