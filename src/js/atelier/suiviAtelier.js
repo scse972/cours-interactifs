@@ -555,6 +555,7 @@ const SuiviAtelier = {
         const premier = parcours.length ? await lire(parcours[0]) : null;
         const autres = premier === null ? parcours.slice(1).map(() => null) : await Promise.all(parcours.slice(1).map(lire));
         const publies = new Set(parcours.map(p => p.slug));
+        window.BarreAppli?.noterAttente(Object.fromEntries(parcours.map((p, i) => [p.slug, i ? autres[i - 1] : premier])), true);
         return { parcours: parcours.map((p, i) => ({ slug: p.slug, label: p.label || p.slug, lu: i ? autres[i - 1] : premier })),
                  absents: this.agent ? this.agent.slugs.filter(s => !publies.has(s)).length : 0 };
     },
@@ -601,6 +602,7 @@ const SuiviAtelier = {
 
     async _apprenantsDuParcours(slug) {
         const [lu, label] = [await EtatCopies.duParcours(slug), await this._libelleParcours(slug)];
+        window.BarreAppli?.noterAttente({ [slug]: lu });
         const lignes = lu.eleves.map(e => this._ligneEleve({ jeton: e.jeton, nom: e.nom, classe: e.classe,
             parcours: [{ slug, label, chapitres: e.chapitres, illisible: e.illisible }] }));
         return { type: 'apprenants', titre: label, lignes, lu: this._lecture([lu]),
@@ -1526,6 +1528,8 @@ const SuiviAtelier = {
 
         await storage.set(cle, progression);
         EtatCopies.changee(this.slug, token);
+        const slug = this.slug;   // le nombre de l'onglet suit la note, sans la faire attendre
+        EtatCopies.duParcours(slug, { siRapide: true }).then(lu => window.BarreAppli?.noterAttente({ [slug]: lu })).catch(() => {});
 
         this.contexte.donnees = donnees;
         document.getElementById('eval-deja').hidden = false;
