@@ -212,7 +212,10 @@ function vientDeLaPage(requete) {
 async function reseauPuisCache(event, requete, cle) {
     const cache = await caches.open(CACHE);
 
-    const reseau = fetch(requete).then(async reponse => {
+    // « no-cache » : toujours demander au site si le fichier a changé. L'hébergeur laisse garder les .js 15 minutes (OVH), et
+    // le téléphone montrait l'ancienne appli juste après une mise à jour. Une navigation n'accepte pas ce réglage ; sa page
+    // n'est pas gardée.
+    const reseau = (requete.mode === 'navigate' ? fetch(requete) : fetch(requete, { cache: 'no-cache' })).then(async reponse => {
         if (estRangeable(reponse)) await cache.put(cle, reponse.clone());
         return reponse;
     });
