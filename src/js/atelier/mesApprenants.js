@@ -301,9 +301,12 @@
             E.ICONES_TRAVAIL.fr[etat(e).cle].title
         );
     }
+    // Une recherche ne tient compte ni des accents, ni de la casse, ni de l'ordre du nom et du prénom.
+    const plat = (v) => txt(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(),
+        trouve = (e, q) => plat(q).split(/\s+/).every((m) => plat(e.nomv).includes(m));
+    const retenus = () => deClasse().filter((e) => trouve(e, cherche) && FI[filtre][1](e));
     const rangees = () =>
-        deClasse()
-            .filter((e) => e.nomv.toLowerCase().includes(cherche.toLowerCase()) && FI[filtre][1](e))
+        retenus()
             .map(
                 (e) =>
                     `<button class="row" data-e="${esc(e.id)}">${ic(IT[etat(e).cle])}<span><strong>${esc(e.nomv)}</strong><small>${esc(compte(e))}</small></span></button>`,
@@ -346,15 +349,74 @@
         return `<div class="row">${ic(IL[cle])}<span><strong>${esc(l.titre)}</strong><small>${esc([S.ICONES_LIGNE.fr[cle].title, sus, d && 'pour le ' + d, r && 'rendu le ' + r].filter(Boolean).join(' · '))}</small></span></div>`;
     };
     const parLimite = (a, b) => (a.dateLimite || '9').localeCompare(b.dateLimite || '9');
+    // ── D'un apprenant à l'autre : la barre qui reste en haut (‹ nom ›), le glissement du doigt, et les pastilles.
+    // Pour le conseil, toute la classe ; dans une fiche, ceux que montrait la liste (filtre, recherche).
+    function suite() {
+        const l = conseil ? deClasse() : retenus();
+        return l.some((e) => String(e.id) === el) ? l : deClasse();
+    }
+    const voisin = (pas) => {
+        const l = suite();
+        return l[l.findIndex((e) => String(e.id) === el) + pas];
+    };
+    function barre(e) {
+        const l = suite(),
+            i = l.indexOf(e),
+            choisis = !conseil && l.length < deClasse().length;
+        const pas = (n, signe, mot) =>
+            `<button class="pas" data-v="${n}" aria-label="${mot}${voisin(n) ? ' : ' + esc(voisin(n).nomv) : ''}" ${voisin(n) ? '' : 'disabled'}>${signe}</button>`;
+        return `<div class="nav">${pas(-1, '‹', 'Précédent')}<button class="qui" data-p="1" aria-haspopup="dialog"><h2>${esc(e.nomv)} ▾</h2><small>${i + 1} sur ${l.length}${choisis ? (filtre === 'tous' ? ' trouvés' : ' · ' + esc(FI[filtre][0])) : ''}</small></button>${pas(1, '›', 'Suivant')}</div>`;
+    }
+    const initiales = (n) => {
+        const m = n.split(/\s+/).filter(Boolean);
+        return ((m[0] || '')[0] + (m.length > 1 ? m[m.length - 1][0] : '')).toUpperCase();
+    };
+    function pastilles() {
+        const de = (q) =>
+            deClasse()
+                .filter((e) => trouve(e, q))
+                .map(
+                    (e) =>
+                        `<button type="button" class="pa" data-p="${esc(e.id)}" ${String(e.id) === el ? 'aria-current="true" autofocus' : ''}><i aria-hidden="true">${esc(initiales(e.nomv))}</i>${esc(e.nomv)}</button>`,
+                )
+                .join('') || '<p>Aucun apprenant à ce nom.</p>';
+        dlg.innerHTML = `<h2>${esc(txt(classe().classe))}</h2><form id="pf"><label for="pq">Chercher un nom</label><input id="pq" type="search" autocomplete="off" enterkeyhint="go"></form><div class="pas-l" id="pl">${de('')}</div><div class="act"><button type="button" class="alt" id="px">Fermer</button></div>`;
+        const vers = (id) => {
+            dlg.close();
+            aller({ cl, el: id, conseil }, true);
+        };
+        $('#pq').oninput = (e) => ($('#pl').innerHTML = de(e.target.value));
+        // « Entrée » ouvre le premier trouvé.
+        $('#pf').onsubmit = (e) => {
+            e.preventDefault();
+            const b = $('#pl').querySelector('[data-p]');
+            if (b) vers(b.dataset.p);
+        };
+        $('#pl').onclick = (e) => {
+            const b = e.target.closest('[data-p]');
+            if (b) vers(b.dataset.p);
+        };
+        $('#px').onclick = () => dlg.close();
+        dlg.showModal(); // le doigt arrive sur la pastille en cours (autofocus), pas dans la recherche : le clavier cacherait tout
+    }
+    function passer(pas) {
+        const e = voisin(pas);
+        if (!e) return;
+        aller({ cl, el: String(e.id), conseil }, true);
+        const c = $('#corps');
+        if (c.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+            c.animate([{ transform: `translateX(${pas * 48}px)`, opacity: 0.3 }, { transform: 'none', opacity: 1 }], { duration: 160, easing: 'ease-out' });
+    }
+
     function fiche() {
         const e = base.eleves.find((x) => String(x.id) === el),
             l = siennes(e).sort(parLimite),
             m = l.filter(aMoi),
             x = l.filter(aRendre);
-        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button><h2>${esc(e.nomv)}</h2><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p>
+        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">${txt(e.groupe) ? `Groupe ${esc(txt(e.groupe))} · ` : ''}${esc(nomPer())}</p>
   <h3>À rendre par l’apprenant</h3>${x.map((k) => travail(k, k.app.cleIcone) + detail(k)).join('') || '<p class="s">Rien.</p>'}${x.length ? '<div class="act"><button data-m="eleve">Envoyer le reste à faire</button></div>' : ''}
   <h3>À faire par moi</h3>${Number(e.aEvaluer) ? `<div class="row">${ic(IT.TravailAEvaluer)}<span><strong>Marqué « à évaluer » dans la liste</strong></span></div>` : ''}${m.map((k) => travail(k, k.cleIcone, enSus(k))).join('') || (Number(e.aEvaluer) ? '' : '<p class="s">Rien.</p>')}
-  <h3>Bilan des évaluations</h3>${!bilan ? `<p class="s">Masqué : votre écran peut être vu.</p><div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}`;
+  <h3>Bilan des évaluations</h3>${!bilan ? `<p class="s">Masqué : votre écran peut être vu.</p><div class="act"><button class="alt" data-b="1">Afficher le bilan</button></div>` : `<div class="act"><button class="alt" data-b="0">Masquer le bilan</button></div>${bilanDe(e)}`}</div>`;
     }
     // Le bilan imprimé de XEdu : toutes les lignes de la période, par période puis date de diffusion. Sans moyenne, comme lui.
     const bilanDe = (e) =>
@@ -391,10 +453,8 @@
         return `<div class="ev"><div><strong>${esc(l.titre)}</strong><b>${esc(n || au || et || (l.nonRendu ? 'Non rendu' : '—'))}</b></div>${su.filter((f) => estExamen(f[0])).map(examen).join('')}<p class="s">${esc([p, n ? det(l.note) && 'calcul ' + det(l.note) : au && 'note auto' + (det(l.noteAuto) ? ', calcul ' + det(l.noteAuto) : ''), n && au && 'note auto ' + au, (n || au) && et && 'évaluation ' + et].filter(Boolean).join(' · '))}</p>${txt(l.appreciation) ? `<p>${esc(txt(l.appreciation))}</p>` : ''}${autres.length ? `<ul class="s">${autres.map((k) => `<li>${esc(k.join(' · '))}</li>`).join('')}</ul>` : ''}</div>`;
     };
     function ecranConseil() {
-        const l = deClasse(),
-            i = l.findIndex((e) => String(e.id) === el),
-            e = l[i];
-        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button><h2>${esc(e.nomv)}</h2><p class="s">Bilan des évaluations, ${i + 1} sur ${l.length}</p>${choixPer()}<div class="act"><button class="alt" data-v="-1" ${i ? '' : 'disabled'}>‹ Précédent</button><button data-v="1" ${i < l.length - 1 ? '' : 'disabled'}>Suivant ›</button></div>${bilanDe(e)}`;
+        const e = base.eleves.find((x) => String(x.id) === el);
+        return `<button class="ret" data-r="e">‹ ${esc(txt(classe().classe))}</button>${barre(e)}<div id="corps"><p class="s">Bilan des évaluations</p>${choixPer()}${bilanDe(e)}</div>`;
     }
 
     // ── Le message « reste à faire » : les textes des courriels de XEdu, prêts à envoyer. La page n'envoie rien elle-même.
@@ -710,10 +770,11 @@
         if (!b || !base) return;
         const d = b.dataset;
         if (d.m) message(d.m);
-        else if (d.k || d.v) {
+        else if (d.p) pastilles();
+        else if (d.v) passer(Number(d.v));
+        else if (d.k) {
             const l = deClasse();
-            if (l.length)
-                aller({ cl, el: String(l[d.k ? 0 : l.findIndex((x) => String(x.id) === el) + Number(d.v)].id), conseil: true }, !!d.v);
+            if (l.length) aller({ cl, el: String(l[0].id), conseil: true });
         } else if (d.f) {
             filtre = d.f;
             rendre();
@@ -726,6 +787,45 @@
             aller({ cl: d.c });
         } else if (d.e) aller({ cl, el: d.e });
         else if (d.r) remonter();
+    });
+    // Glisser vers la gauche : le suivant ; vers la droite : le précédent. Franc et horizontal seulement ; rien depuis le bord
+    // de l'écran (le geste Retour du téléphone), à deux doigts, sur une page agrandie ou dans un champ.
+    let doigt = null;
+    vue.addEventListener(
+        'touchstart',
+        (e) => {
+            const t = e.touches[0];
+            doigt =
+                e.touches.length === 1 &&
+                el &&
+                e.target.closest('#corps') &&
+                !e.target.closest('input,select,textarea') &&
+                t.clientX > 28 &&
+                t.clientX < innerWidth - 28 &&
+                !(window.visualViewport && visualViewport.scale > 1.01)
+                    ? { x: t.clientX, y: t.clientY, t: e.timeStamp }
+                    : null;
+        },
+        { passive: true },
+    );
+    vue.addEventListener('touchcancel', () => (doigt = null), { passive: true });
+    vue.addEventListener(
+        'touchend',
+        (e) => {
+            const d = doigt,
+                t = e.changedTouches[0];
+            doigt = null;
+            if (!d || e.touches.length || String(getSelection())) return;
+            const x = t.clientX - d.x,
+                y = t.clientY - d.y;
+            if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y) && e.timeStamp - d.t < 700) passer(x < 0 ? 1 : -1);
+        },
+        { passive: true },
+    );
+    document.addEventListener('keydown', (e) => {
+        if (!el || dlg.open || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('input,select,textarea')) return;
+        if (e.key === 'ArrowRight') passer(1);
+        else if (e.key === 'ArrowLeft') passer(-1);
     });
     vue.addEventListener('input', (e) => {
         if (e.target.id === 'ch') {
@@ -744,7 +844,10 @@
     document.addEventListener('visibilitychange', () => {
         if (!base) return;
         if (document.hidden) {
-            if (conseil) aller({ cl }, true);
+            if (conseil) {
+                if (dlg.open) dlg.close();
+                aller({ cl }, true);
+            }
             else if (bilan) {
                 bilan = false;
                 rendre();
