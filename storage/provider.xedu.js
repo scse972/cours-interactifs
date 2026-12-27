@@ -169,6 +169,19 @@ XeduProvider.prototype.lister = async function (prefixe, { suffixe = null, valeu
     return resultat;
 };
 
+/**
+ * L'état des copies d'un parcours, sans les réponses (etatCopies.js) : { empreinte, copies } ou { empreinte, inchange: true }
+ * si rien n'a changé depuis `connu`. null : ce serveur ne connaît pas encore cette lecture.
+ */
+XeduProvider.prototype.etatsCopies = async function (slug, connu = null) {
+    try {
+        return await this._fetch('GET', 'copies/etats', { query: Object.assign({ parcours: slug }, connu ? { connu } : {}) });
+    } catch (e) {
+        if (e.code === 'ROUTE_INCONNUE') return null;
+        throw e;
+    }
+};
+
 /** L'apprenant (slug, jeton) est-il inscrit ? { found, name, class } — l'ancien whoami de student-progress. */
 XeduProvider.prototype.eleveMoi = async function (slug, token) {
     const r = await this._fetch('GET', 'eleve/moi', { eleve: { slug, token } });
