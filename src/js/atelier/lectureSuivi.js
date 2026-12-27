@@ -9,7 +9,7 @@ window.LectureSuivi = (function () {
     'use strict';
     const CLE_HORS = 'xedu_hors_parcours_v1',
         HORS = 'suiviEvaluations';
-    const { S, E, P } = window.XR;
+    const { S, E, P, C } = window.XR;
     const txt = (v) =>
         String(v ?? '')
             .replace(/<br\s*\/?>/gi, '\n')
@@ -122,5 +122,17 @@ window.LectureSuivi = (function () {
         return true;
     }
 
-    return { CLE_HORS, HORS, lireGarde, poserGarde, toutEffacer, sansArchives, construire, aRendre, aMoi, duJour, envoyeeLe, publier, relever };
+    /** Les adresses d'un apprenant du site dans le fichier lu ici : même nom et, entre homonymes, même classe. Un doute ne
+     *  donne rien : un code n'est pas à envoyer à un autre. null : pas de fichier lu (ou pas celui de cette salle). */
+    async function adressesDe(nom, classe, idDocument) {
+        const lu = await lireGarde('lecture');
+        if (!lu || (idDocument && lu.idDocument !== idDocument)) return null;
+        const pareil = (a, b) => txt(a).replace(/\s+/g, ' ').localeCompare(txt(b).replace(/\s+/g, ' '), 'fr', { sensitivity: 'base' }) === 0,
+            titres = new Map(lu.classes.map((c) => [String(c.idClasse), c.classe]));
+        let l = lu.eleves.filter((e) => pareil(e.nomPrenom || `${e.nom} ${e.prenom}`, nom));
+        if (l.length > 1) l = l.filter((e) => pareil(titres.get(String(e.idClasse)), classe));
+        return l.length === 1 ? C.adressesValides(l[0].lienContact1) : [];
+    }
+
+    return { adressesDe, CLE_HORS, HORS, lireGarde, poserGarde, toutEffacer, sansArchives, construire, aRendre, aMoi, duJour, envoyeeLe, publier, relever };
 })();

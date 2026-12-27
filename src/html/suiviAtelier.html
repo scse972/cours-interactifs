@@ -181,6 +181,9 @@
         .co-hors h2 span { padding: 1px 8px; border-radius: 8px; background: white; font-size: 13px; }
         .co-hors h2 span:empty { display: none; }
         .co-hors .sa-bouton { margin-top: 0.75rem; }
+        #ar-mail { display: block; box-sizing: border-box; text-align: center; text-decoration: none; }
+        #ar-mail[hidden], #ar-mail-note:empty { display: none; }
+        #ar-mail-note { margin-top: 0.4rem; overflow-wrap: anywhere; }
         #hors-note:not(:empty) { margin: 0 0.25rem 0.9rem; font-size: 0.9rem; }
         .co-hors .co-carte > p { margin: 0; font-size: 0.9rem; }
         .co-hors .co-carte.co-mot { padding: 0.9rem; }
@@ -396,6 +399,8 @@
             <div class="sa-sous-titre">À dicter à l'apprenant</div>
             <div class="sa-ar" id="ar-code">—</div>
             <p class="sa-note">Facultatif : la note compte déjà. Il le saisit sur sa page, ou le recopie sur son carnet.</p>
+            <a class="sa-bouton sa-bouton-secondaire" id="ar-mail" target="_blank" rel="noopener" hidden>Envoyer le code par mail</a>
+            <p class="sa-note" id="ar-mail-note"></p>
         </div>
         <button type="button" class="sa-bouton sa-grand" id="btn-suivant">Scanner le suivant</button>
         <div id="fait-autres" hidden></div>

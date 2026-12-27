@@ -771,12 +771,9 @@ const SuiviAtelier = {
         } catch (_) { return null; }
     },
 
-    /** Pas de liste, ou celle d'un autre jour : la refaire d'après la lecture gardée par « Apprenants », une fois par page. */
-    async _releverHors() {
-        const lu = this._horsLu();
-        if (this._horsReleve || (lu && lu.jour === new Date().toLocaleDateString('sv'))) return;
-        this._horsReleve = 'en cours';
-        try {
+    /** Le lecteur de la dernière lecture gardée par « Apprenants », chargé seulement quand il sert. */
+    _chargerLecture() {
+        return this._lecteur = this._lecteur || (async () => {
             for (const nom of ['reglesSuivi', 'lectureSuivi']) await new Promise((ok, non) => {
                 const s = document.createElement('script');
                 s.src = `${window.BASE || ''}/src/js/atelier/${nom}.js`;
@@ -784,6 +781,16 @@ const SuiviAtelier = {
                 s.onerror = non;
                 document.head.append(s);
             });
+        })().catch((e) => { this._lecteur = null; throw e; });
+    },
+
+    /** Pas de liste, ou celle d'un autre jour : la refaire d'après la lecture gardée par « Apprenants », une fois par page. */
+    async _releverHors() {
+        const lu = this._horsLu();
+        if (this._horsReleve || (lu && lu.jour === new Date().toLocaleDateString('sv'))) return;
+        this._horsReleve = 'en cours';
+        try {
+            await this._chargerLecture();
             await window.LectureSuivi.relever(this.agent.salle);
         } catch (e) { console.info('[hors parcours] lecture gardée non relue :', (e && e.message) || 'script absent'); }
         this._horsReleve = 'faite';
@@ -1346,7 +1353,7 @@ const SuiviAtelier = {
         const proposer = this._doitProposer(origine, estConsigne && modeAtelier);
         this.contexte = { token, chapitreId, questionId, question, code, donnees,
                           estConsigne, modeAtelier, proposer,
-                          nom: apprenant?.name || token, titreChapitre: chapitre?.title || '', chapitre };
+                          nom: apprenant?.name || token, classe: apprenant?.class || '', titreChapitre: chapitre?.title || '', chapitre };
 
         document.getElementById('eval-apprenant').textContent =
             `${apprenant?.name || token}${apprenant?.class ? ' · ' + apprenant.class : ''}`;
@@ -1616,11 +1623,40 @@ const SuiviAtelier = {
             document.getElementById('fait-ar').hidden = false;
             lien.hidden = true;
             this._message('msg-fait', '');
+            await this._courrielAR(AtelierCodes.formater(ar), points);
         } catch (e) {
             this._message('msg-fait', 'AR non enregistré : ' + (e.message || e));
         } finally {
             lien.disabled = false;
         }
+    },
+
+    /** Le code par mail : un brouillon dans la messagerie du téléphone, que le formateur relit et envoie. L'adresse vient du
+     *  fichier lu dans « Apprenants » ; elle ne passe pas par le serveur. */
+    async _courrielAR(code, points) {
+        const c = this.contexte, lien = document.getElementById('ar-mail'), note = document.getElementById('ar-mail-note');
+        lien.hidden = true;
+        note.textContent = '';
+        let adresses = null;
+        try {
+            await this._chargerLecture();
+            adresses = await window.LectureSuivi.adressesDe(c.nom, c.classe, this.agent && this.agent.salle);
+        } catch (e) { console.info('[courriel de l\'AR] adresse non lue :', (e && e.message) || 'script absent'); return; }
+        const parcours = await this._libelleParcours(this.slug);
+        if (this.contexte !== c) return;   // déjà à la question suivante
+        lien.href = window.XR.C.construireMailto({ adresses: adresses || [], sujet: `Votre code : ${c.titreChapitre || parcours}`, corps:
+`Bonjour ${c.nom},
+
+Votre travail est validé : ${this._nombre(points)} sur ${this._nombre(c.question.points)}.
+Parcours : ${parcours}
+Chapitre : ${c.titreChapitre}
+Question : ${c.question.title || c.question.id}
+
+Code à saisir sur votre page, sous cette question : ${code}` }).url;
+        note.textContent = adresses && adresses.length ? 'À : ' + adresses.join(', ')
+            : adresses ? 'Pas d\'adresse pour cet apprenant dans votre fichier : à ajouter dans le courriel.'
+            : 'Adresse à ajouter dans le courriel : le fichier de cette salle n\'a pas été lu sur ce téléphone.';
+        lien.hidden = false;
     },
 
     // ------------------------------------------------------------------------
