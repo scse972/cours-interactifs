@@ -635,11 +635,11 @@ const SuiviAtelier = {
         if (!morceaux.length) morceaux.push('rien à corriger');
         if (enCours) morceaux.push(enCours);
         if (illisibles) morceaux.push(`${illisibles} copie${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`);
-        const tags = [demandes && [`${demandes} à valider`, 'urgent'], reste && [`${reste} à corriger`],
-            inconnus && [`${inconnus} chapitre${inconnus > 1 ? 's' : ''} à corriger, nombre inconnu`], enCours && [enCours],
+        const tags = [demandes && [`${demandes} à valider`, 'urgent'], reste && [`${reste} à corriger`, 'urgent'],
+            inconnus && [`${inconnus} chapitre${inconnus > 1 ? 's' : ''} à corriger, nombre inconnu`, 'urgent'], enCours && [enCours],
             illisibles && [`${illisibles} copie${illisibles > 1 ? 's' : ''} illisible${illisibles > 1 ? 's' : ''}`, 'urgent']].filter(Boolean);
         return { tags: tags.length ? tags : [[rien]], rang: demandes ? 0 : aFaire || inconnus ? 1 : enCours || illisibles ? 2 : 3, detail: morceaux.join(', '),
-                 pastille: aFaire ? String(aFaire) : inconnus ? '?' : '', urgent: demandes > 0 };
+                 pastille: aFaire ? String(aFaire) : inconnus ? '?' : '', urgent: aFaire > 0 || inconnus > 0 };
     },
 
     _lecture(lus) {
@@ -1227,7 +1227,7 @@ const SuiviAtelier = {
                 liste.append(zone);
             }
             (tout ? questions : attendues).forEach(q => this._ligne(zone, q.question.title || q.question.id, this._libelleQuestion(q),
-                q.etat === 'demande' ? { pastille: 'À valider', urgent: true } : q.etat === 'aCorriger' ? { pastille: 'À corriger' } : {},
+                q.etat === 'demande' ? { pastille: 'À valider', urgent: true } : q.etat === 'aCorriger' ? { pastille: 'À corriger', urgent: true } : {},
                 () => this._ouvrir(eleve.jeton, chapitre.id, q.question.id, q.donnees?.codeValidation || null)));
             if (!tout && !attendues.length && !etat.retirees) this._phrase(liste, 'Aucune réponse à corriger pour l\'instant.');
             if (etat?.retirees) this._phrase(liste, `${etat.retirees} question${etat.retirees > 1 ? 's' : ''} à corriger ${etat.retirees > 1 ? 'ne sont' : 'n\'est'} plus dans ce chapitre : dans XEdu, Progression apprenant.`);
