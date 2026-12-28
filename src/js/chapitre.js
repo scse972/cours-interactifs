@@ -467,7 +467,13 @@ function afficherProgressionIllisible() {
  */
 function retirerQuestionsNonTirees(chapitre) {
     // La page montre déjà la version de la copie (chapter_template.html, lot 3) : seul le tirage reste à appliquer.
-    const tirees = chapitre && Array.isArray(chapitre.questionsTirees) ? new Set(chapitre.questionsTirees.map(String)) : null;
+    let tirees = chapitre && Array.isArray(chapitre.questionsTirees) ? new Set(chapitre.questionsTirees.map(String)) : null;
+    // Copie rendue : une question ajoutée au chapitre depuis n'est pas montrée (questionsRecues, 28/12/2026).
+    const config = window.currentChapterConfig;
+    if (!tirees && config && ProgressManager.dateDuRendu(chapitre)) {
+        const siennes = ProgressManager.questionsDuChapitre(config, chapitre);
+        if (siennes.length && siennes.length < ProgressManager.questionsDuChapitre(config, null).length) tirees = new Set(siennes.map(q => String(q.id)));
+    }
     if (!tirees) return 0;
     let retirees = 0;
     document.querySelectorAll('.question-section[data-question-id]').forEach(section => {

@@ -630,7 +630,27 @@ function tirerQuestions(chapterConfig) {
  * publiée, avec un avertissement dans la console.
  */
 function questionsDuChapitre(chapterConfig, chapitre) {
-    return questionsPubliees(configDeLaCopie(chapterConfig, chapitre), chapitre);
+    const config = configDeLaCopie(chapterConfig, chapitre);
+    return questionsRecues(questionsPubliees(config, chapitre), chapitre, config);
+}
+
+/**
+ * 📌 Une copie RENDUE ne compte que les questions qu'elle a reçues (28/12/2026, décision de l'utilisateur : « rendu et publié,
+ * c'est figé »). Une question ajoutée au chapitre après le rendu n'a pas d'entrée dans la copie, ou une entrée née plus
+ * tard, sans réponse ni correction : ni affichée, ni comptée dans la note. Une question reçue et laissée vide vaut toujours 0.
+ * Pas sur papier (la feuille ne laisse pas d'entrée), ni après « Relire la version publiée » (versionRelue).
+ * COPIE dans XEdu : questionsRecues (datesLimitesParcours.js).
+ */
+function questionsRecues(questions, chapitre, chapterConfig) {
+    const entrees = (chapitre && chapitre.questions) || {};
+    if (!chapitre || chapitre.versionRelue || !STATUTS_RENDUS.includes(chapitre.submissionStatus) || !questions.some(q => entrees[q.id])) return questions;
+    if (((chapitre.frozenAt != null && chapitre.frozenChapterMode) || (chapterConfig && chapterConfig.chapterMode)) === 'consigne') return questions;
+    const rendu = chapitre.submittedAt || null;
+    return questions.filter(q => {
+        const e = entrees[q.id];
+        if (!e) return false;
+        return !(rendu && e.createdAt && e.createdAt > rendu && !e.answered && !e.correctedAt && typeof e.teacherScore !== 'number');
+    });
 }
 
 /** Le chapitre tel que cette copie le voit : réglages du chapitre publié, contenu de SA version (déjà chargée). */
@@ -667,7 +687,9 @@ function dateDuRendu(chapitre) {
 function noterVersionPubliee(chapitre, chapterConfig) {
     if (!chapitre || !chapterConfig) return false;
     let change = false;
-    if (!chapitre.versionChapitre && typeof chapterConfig.version === 'string' && chapterConfig.version) {
+    // Rendue avant l'ajout d'une question : la version publiée n'est pas la sienne, elle n'en note aucune (28/12/2026).
+    if (!chapitre.versionChapitre && typeof chapterConfig.version === 'string' && chapterConfig.version
+        && questionsDuChapitre(chapterConfig, chapitre).length === questionsPubliees(chapterConfig, chapitre).length) {
         chapitre.versionChapitre = chapterConfig.version;
         change = true;
     }
@@ -715,6 +737,7 @@ function relireVersionPubliee(chapitre, chapterConfig) {
     }
     resultat.change = chapitre.versionChapitre !== chapterConfig.version || resultat.retirees.length > 0 || resultat.ajoutees.length > 0;
     chapitre.versionChapitre = chapterConfig.version;
+    chapitre.versionRelue = true;   // les questions nouvelles sont voulues : elles comptent (questionsRecues)
     delete chapitre.questionsAuRendu;
     if (chapterConfig.chapterHash) chapitre.chapterHash = chapterConfig.chapterHash;
     chapitre.questionCount = questions.length;
@@ -1596,6 +1619,7 @@ function gelerContexteChapitre(chapter, config, jeton) {
     // formateur) : au vrai premier accès, avec la config effective. Les questions non tirées
     // créées d'avance sont retirées, les compteurs recomptés.
     // 📌 La version du chapitre, notée au vrai premier accès avec le tirage (lot 3, 04/12/2026).
+    delete chapter.versionRelue;
     chapter.versionChapitre        = null;
     noterVersionPubliee(chapter, config);
     chapter.questionsTirees        = tirerQuestions(config);
@@ -1637,6 +1661,7 @@ function degelerContexteChapitre(chapter) {
     chapter.frozenDureeQuestion    = null;
     oublierChrono(chapter);
     chapter.questionsTirees        = null;   // le tirage se fera au vrai premier accès
+    delete chapter.versionRelue;
     chapter.versionChapitre        = null;   // la version aussi (noterVersionPubliee)
     chapter.frozenAt               = null;
 }

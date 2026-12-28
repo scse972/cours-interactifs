@@ -367,7 +367,7 @@ const ChapterBilan = {
         const allQuestions = questionsDuChapitre(finalConfig, chapter);
         // Tirage : les points de SES questions ; sinon le total de SA version du chapitre (lot 3, 04/12/2026).
         const configCopie = typeof configDeLaCopie === 'function' ? configDeLaCopie(finalConfig, chapter) : finalConfig;
-        const totalPossiblePoints = (Array.isArray(chapter.questionsTirees) ? 0 : configCopie.maxPoints)
+        const totalPossiblePoints = ((Array.isArray(chapter.questionsTirees) || ProgressManager.dateDuRendu(chapter)) ? 0 : configCopie.maxPoints)
             || allQuestions.reduce((sum, q) => sum + q.points, 0);
         const noteMax = APP_CONFIG.MAX_NOTE;
 

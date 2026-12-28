@@ -211,10 +211,39 @@
       }
       var LONGUEUR_LIBELLE_SUIVI = 26;
       var ICONE_BLOC_SUIVI = "🔗";
-      var LONGUEUR_SUIVI = 500;
+      var LONGUEUR_SUIVI = 2e3;
+      var LONGUEUR_BLOC_SUIVI = 1500;
       function libelleSuivi(titre) {
         const brut = String(titre ?? "").trim();
         return brut.length <= LONGUEUR_LIBELLE_SUIVI ? brut : brut.slice(0, LONGUEUR_LIBELLE_SUIVI - 1).trimEnd() + "…";
+      }
+      function libelleSuiviExamen(titre, mot = "EXAMEN") {
+        const brut = String(titre ?? "").trim().replace(/^exam(?:en)?\s*[:–—-]\s*/i, "");
+        return `📝 ${mot} — ${brut.length <= 60 ? brut : brut.slice(0, 59).trimEnd() + "…"}`;
+      }
+      function publiesAbsentsDuBloc(suivi, publies) {
+        const bloc = String(suivi ?? "").replace(/\r/g, "").match(/🔗([\s\S]*?)🔗/);
+        if (!bloc) return [];
+        const notes = [...bloc[1].matchAll(/^(\d+(?:[.,]\d+)?)\/20 \(.*\)$/gm)].map((m) => Number(m[1].replace(",", ".")));
+        if (notes.length >= publies.length) return [];
+        return publies.filter((p) => {
+          const i = p.note == null || p.note === "" ? -1 : notes.indexOf(Math.round(Number(p.note) * 10) / 10);
+          if (i >= 0) notes.splice(i, 1);
+          return i < 0;
+        });
+      }
+      function etoilesNonReportees(suivi, entrainements) {
+        const bloc = String(suivi ?? "").replace(/\r/g, "").match(/🔗[\s\S]*?🔗/);
+        const lignes = bloc ? bloc[0].split("\n") : [];
+        const reportes = lignes.map((l, i) => /^[★☆]{4} \(.*\)$/.test(lignes[i + 1] || "") ? `${l}
+${lignes[i + 1].slice(0, 4)}` : null);
+        return entrainements.filter((e) => {
+          if (!(Math.round(Number(e.etoiles) || 0) > 0)) return false;
+          const i = reportes.indexOf(`🔁 ${e.libelle}
+${dessinEtoiles(e.etoiles)}`);
+          if (i >= 0) reportes[i] = null;
+          return i < 0;
+        });
       }
       function dessinEtoiles(n) {
         const pleines = Math.max(0, Math.min(4, Math.round(Number(n) || 0)));
@@ -243,6 +272,11 @@ ${ICONE_BLOC_SUIVI}` : "";
 ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
       }
       module.exports = {
+        libelleSuiviExamen,
+        publiesAbsentsDuBloc,
+        etoilesNonReportees,
+        LONGUEUR_SUIVI,
+        LONGUEUR_BLOC_SUIVI,
         lire,
         ecrire,
         chapitresDesLignes,
@@ -339,6 +373,16 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
           rendu: !!(aCle(config && config.rendusEleves, jeton) && config.rendusEleves[jeton])
         };
       }
+      function questionsRecues(questions, pc) {
+        const entrees = pc && pc.questions || {};
+        if (!estRendu(pc) || pc.versionRelue || !(questions || []).some((q) => entrees[q.id])) return questions || [];
+        const rendu = pc.submittedAt || null;
+        return questions.filter((q) => {
+          const e = entrees[q.id];
+          if (!e) return false;
+          return !(rendu && e.createdAt && e.createdAt > rendu && !e.answered && !e.correctedAt && typeof e.teacherScore !== "number");
+        });
+      }
       function questionsDeLaCopie(pc, config, versions) {
         const e = pc && pc.versionChapitre;
         const version = e && config && e !== config.version && versions ? versions.get(e) : null;
@@ -373,13 +417,13 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         await Promise.all(attentes);
         return versionsLues;
       }
-      var CLES_EN_SUSPENS = ["aCorriger", "aPublier", "aReporter", "nonSuivi", "rienARendre"];
+      var CLES_EN_SUSPENS = ["aCorriger", "aPublier", "aReporter", "nonSuivi", "rienARendre", "etoiles"];
       function formaterEnSuspens(compte) {
         const c = compte || {};
         return CLES_EN_SUSPENS.filter((k) => c[k] > 0).map((k) => `${k}:${c[k]}`).join(",");
       }
       function lireEnSuspens(texte) {
-        const compte = { aCorriger: 0, aPublier: 0, aReporter: 0, nonSuivi: 0, rienARendre: 0 };
+        const compte = { aCorriger: 0, aPublier: 0, aReporter: 0, nonSuivi: 0, rienARendre: 0, etoiles: 0 };
         String(texte || "").split(",").forEach((morceau) => {
           const [cle, n] = morceau.split(":");
           if (cle in compte) compte[cle] = Number(n) || 0;
@@ -461,7 +505,7 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const heure = d.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
         return locale.startsWith("fr") ? `${jour} à ${heure}` : `${jour} ${heure}`;
       }
-      function agregerLigne(chapitres, noteAuto) {
+      function agregerLigne(chapitres, noteAuto, suiviEvaluations) {
         const tous = (chapitres || []).filter((c) => !horsSuivi(c) && !(c.verrouille && !c.rendu && !c.nonRendu && !c.correction));
         const dates = tous.filter((c) => valide(c.limite));
         const concernes = dates.length ? dates : tous;
@@ -469,13 +513,21 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const dateLimite = ouverts.length ? ouverts[0] : dates.length ? dates.map((c) => c.limite).sort(parDate)[dates.length - 1] : null;
         const complet = concernes.length > 0 && concernes.every((c) => c.rendu || c.nonRendu);
         const rendus = concernes.filter((c) => valide(c.rendu)).map((c) => c.rendu).sort(parDate);
-        const enSuspens = { aCorriger: 0, aPublier: 0, aReporter: 0, nonSuivi: 0, rienARendre: 0 };
+        const enSuspens = { aCorriger: 0, aPublier: 0, aReporter: 0, nonSuivi: 0, rienARendre: 0, etoiles: 0 };
         tous.forEach((c) => {
           if (c.correction) enSuspens[c.correction] += 1;
         });
         if (noteAuto !== void 0) {
           const publies = (chapitres || []).filter((c) => c.publie && !horsSuivi(c));
           enSuspens.aReporter = compterAReporter(publies, noteAuto);
+        }
+        const etoiles = suiviEvaluations === void 0 ? [] : (chapitres || []).filter((c) => c.entrainement && !c.nonAttribue && c.etoiles > 0);
+        if (etoiles.length) {
+          const PeriodesChapitres = require_periodesChapitres();
+          enSuspens.etoiles = PeriodesChapitres.etoilesNonReportees(
+            suiviEvaluations,
+            etoiles.map((c) => ({ libelle: PeriodesChapitres.libelleSuivi(c.titre || c.numero || c.id), etoiles: c.etoiles }))
+          ).length;
         }
         if (!tous.length && (chapitres || []).some((c) => c.nonSuivi && !c.entrainement && !c.nonAttribue)) enSuspens.nonSuivi = 1;
         else if (!tous.length && (chapitres || []).length) enSuspens.rienARendre = 1;
@@ -490,7 +542,11 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
       function agregerPourLigne(suiviChapitres, ligne, lignesEleve, noteAuto) {
         const PeriodesChapitres = require_periodesChapitres();
         const ids = ligne ? PeriodesChapitres.idsPourLigne(lignesEleve, ligne.idJournal, (suiviChapitres || []).map((c) => c.id)) : null;
-        return agregerLigne(PeriodesChapitres.filtrerSuivi(suiviChapitres, ids), noteAuto);
+        return agregerLigne(
+          PeriodesChapitres.filtrerSuivi(suiviChapitres, ids),
+          noteAuto,
+          ligne && "suiviEvaluations" in ligne ? ligne.suiviEvaluations ?? "" : void 0
+        );
       }
       function prochaineEcheance(echeances) {
         return agregerLigne((echeances || []).map((e) => ({ limite: e.date, rendu: e.rendu ? "x" : null }))).dateLimite;
@@ -697,6 +753,40 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         await enParallele(uniques, 4, async (j) => progressions.set(j, await lireProgression(ipc, slug, j)));
         return progressions;
       }
+      async function entrainementsDesEleves(ipc, slug, jetons, chapitres) {
+        const entrainements = /* @__PURE__ */ new Map();
+        const uniques = [...new Set((jetons || []).map((j) => String(j || "").trim()).filter(Boolean))];
+        if (!slug || !uniques.length || !(chapitres || []).some((c) => c.chapterMode === "entrainement")) return entrainements;
+        const cle = (j) => `${slug}:${j}:student_${j}_entrainement`;
+        let lues = null;
+        try {
+          const r = await ipc.invoke(
+            "storage:lireSiChange",
+            uniques.length === 1 ? `${slug}:${uniques[0]}:` : slug + ":",
+            uniques.map(cle),
+            { suffixe: "_entrainement" }
+          );
+          if (r && r.valeurs && typeof r.valeurs === "object") lues = r.valeurs;
+        } catch (_) {
+          lues = null;
+        }
+        if (lues) {
+          for (const j of uniques) if (lues[cle(j)]) entrainements.set(j, lues[cle(j)]);
+          return entrainements;
+        }
+        await enParallele(uniques, 4, async (j) => {
+          try {
+            const v = await ipc.invoke("storage:get", cle(j));
+            if (v) entrainements.set(j, v);
+          } catch (_) {
+          }
+        });
+        return entrainements;
+      }
+      function etoilesDuChapitre(entrainement, idChapitre) {
+        const r = entrainement && entrainement.chapitres ? entrainement.chapitres[idChapitre] : null;
+        return r && Number.isFinite(Number(r.meilleureNote)) ? Number(r.etoiles) || 0 : null;
+      }
       async function progressionDeLEleve(ipc, slug, jeton) {
         const cle = cleProgression(slug, jeton);
         if (String(slug || "").trim() && String(jeton || "").trim()) {
@@ -735,21 +825,34 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
       }
       async function suivisDeLaClasse(ipc, slug, jetons, chapitres, notesAuto) {
         const liste = chapitres || await lireChapitresParcours(ipc, slug);
-        const progressions = await progressionsDeLaClasse(ipc, slug, jetons);
+        const [progressions, entrainements] = await Promise.all([
+          progressionsDeLaClasse(ipc, slug, jetons),
+          entrainementsDesEleves(ipc, slug, jetons, liste)
+        ]);
         const note = (j) => notesAuto instanceof Map ? notesAuto.get(j) : (notesAuto || {})[j];
         const suivis = /* @__PURE__ */ new Map();
         for (const [j, progression] of progressions) {
           const versions = await versionsDesCopiesPapier(ipc, liste, progression);
-          suivis.set(j, suiviDepuisProgression(liste, progression, j, note(j), versions));
+          suivis.set(j, suiviDepuisProgression(liste, progression, j, note(j), versions, entrainements.get(j)));
         }
         return suivis;
       }
       async function suiviEleve(ipc, slug, jeton, chapitres, noteAuto) {
         const liste = chapitres || await lireChapitresParcours(ipc, slug);
-        const progression = await progressionDeLEleve(ipc, slug, jeton);
-        return suiviDepuisProgression(liste, progression, jeton, noteAuto, await versionsDesCopiesPapier(ipc, liste, progression));
+        const [progression, entrainements] = await Promise.all([
+          progressionDeLEleve(ipc, slug, jeton),
+          entrainementsDesEleves(ipc, slug, [jeton], liste)
+        ]);
+        return suiviDepuisProgression(
+          liste,
+          progression,
+          jeton,
+          noteAuto,
+          await versionsDesCopiesPapier(ipc, liste, progression),
+          entrainements.get(String(jeton || "").trim())
+        );
       }
-      function suiviDepuisProgression(chapitres, progression, jeton, noteAuto, versions) {
+      function suiviDepuisProgression(chapitres, progression, jeton, noteAuto, versions, entrainement) {
         const suivi = (chapitres || []).map((ch) => {
           const pc = progression && progression.chapters ? progression.chapters[ch.id] : null;
           const rendu = renduEffectif(pc, ch, jeton);
@@ -776,7 +879,8 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
             statutReel: pc && pc.submissionStatus || "not_started",
             correction: etatCorrection(pc, copiePapier(pc, ch, jeton, versions)),
             publie: !!(pc && pc.validatedAt),
-            note: pc && pc.noteAttribuee !== void 0 ? pc.noteAttribuee : null
+            note: pc && pc.noteAttribuee !== void 0 ? pc.noteAttribuee : null,
+            ...entrainement ? { etoiles: etoilesDuChapitre(entrainement, ch.id) } : {}
           };
         });
         return { chapitres: suivi, ligne: agregerLigne(suivi, noteAuto), progressionLue: !!progression };
@@ -918,7 +1022,7 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const ids = [...jetonsEleves.keys()];
         const response = await ipc.invoke(
           "db-query",
-          `SELECT j.idJournal, j.idEleve, j.idActivite, j.periode, j.chapitresParcours, j.enSuspens, j.chapitresARendre, j.noteAuto, j.dateLimite, j.dateRendu, j.nonRendu, a.lienParcours
+          `SELECT j.idJournal, j.idEleve, j.idActivite, j.periode, j.chapitresParcours, j.enSuspens, j.chapitresARendre, j.noteAuto, j.suiviEvaluations, j.dateLimite, j.dateRendu, j.nonRendu, a.lienParcours
            FROM journalEleve j JOIN listeActivites a ON a.idActivite = j.idActivite
           WHERE a.lienParcours IS NOT NULL AND a.lienParcours <> ''
             AND j.idEleve IN (${ids.map(() => "?").join(",")})`,
@@ -942,6 +1046,7 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         }
         let chapitresParSlug = /* @__PURE__ */ new Map();
         const progressionsParSlug = /* @__PURE__ */ new Map();
+        const entrainementsParSlug = /* @__PURE__ */ new Map();
         if (jetonsParSlug.size && !estCaduc()) {
           chapitresParSlug = lireChapitresDesParcours(ipc, [...jetonsParSlug.keys()]);
           for (const [slug, jetons] of jetonsParSlug) {
@@ -949,6 +1054,10 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
             progressions.catch(() => {
             });
             progressionsParSlug.set(slug, progressions);
+            const entrainements = chapitresParSlug.get(slug).then((ch) => estCaduc() ? /* @__PURE__ */ new Map() : entrainementsDesEleves(ipc, slug, [...jetons], ch));
+            entrainements.catch(() => {
+            });
+            entrainementsParSlug.set(slug, entrainements);
           }
         }
         const traiterLigne = async (ligne) => {
@@ -963,8 +1072,9 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
           const brute = lues && Object.prototype.hasOwnProperty.call(lues, cle) ? lues[cle] : await lireProgression(ipc, ligne.lienParcours, jetonEleve);
           const progression = brute && typeof brute === "object" ? brute : null;
           const versions = await versionsDesCopiesPapier(ipc, chapitres, progression);
+          const entrainements = await entrainementsParSlug.get(ligne.lienParcours);
           if (estCaduc()) return;
-          const suivi = suiviDepuisProgression(chapitres, progression, jetonEleve, void 0, versions);
+          const suivi = suiviDepuisProgression(chapitres, progression, jetonEleve, void 0, versions, entrainements.get(jetonEleve));
           const progressionLue = suivi.progressionLue;
           const valeurs = agregerPourLigne(suivi.chapitres, ligne, lignesParEleveActivite.get(`${ligne.idEleve}|${ligne.idActivite}`), ligne.noteAuto ?? "");
           const changements = changementsEcheancesLigne(ligne, valeurs, { progressionLue });
@@ -1008,6 +1118,8 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         formaterEnSuspens,
         lireEnSuspens,
         compterAReporter,
+        questionsRecues,
+        entrainementsDesEleves,
         rapprocherReport,
         noteResteeSansChapitre,
         notePublieeEcart,
@@ -1512,10 +1624,13 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         if (langue !== "en" && n === liste.en.length - 1) return (liste[langue] || liste.fr)[n] || liste.en[n];
         return liste.en[n] || String(indice);
       }
+      function repereCarte(cellule, langue) {
+        return { cellule, texte: (periode) => libelleCourt(periode, langue()), teinte: (periode) => (Number(periode) - 1) % 3 + 1 };
+      }
       function lireDepuisPreferences(preferences) {
         return normaliser(preferences && preferences.periodesEnCours);
       }
-      module.exports = { normaliser, retenue, clauseSql, libelles, libelleCourt, lireDepuisPreferences };
+      module.exports = { normaliser, retenue, clauseSql, libelles, libelleCourt, repereCarte, lireDepuisPreferences };
     }
   });
 
@@ -1584,7 +1699,8 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const rendu = l.dateRendu;
         const parcoursOuvert = estLigneParcours(l) && !rendu;
         const statut = suspens.aCorriger ? ETATS_LIGNE.AEvaluer : suspens.aPublier ? ETATS_LIGNE.aPublier : suspens.aReporter ? ETATS_LIGNE.aReporter : suspens.nonSuivi && !evaluee ? ETATS_LIGNE.nonSuivi : suspens.rienARendre ? evaluee ? ETATS_LIGNE.aJour : ETATS_LIGNE.rienARendre : !!l.nonRendu && !!limite ? ETATS_LIGNE.nonRendu : !!l.nonRendu && !limite ? ETATS_LIGNE.nonRenduFacultatif : parcoursOuvert && !!limite && limite < dateDuJour ? ETATS_LIGNE.enRetard : parcoursOuvert && !!limite && limite == dateDuJour ? ETATS_LIGNE.aRendreCeJour : parcoursOuvert ? ETATS_LIGNE.aRendre : !!limite && !rendu && evaluee ? ETATS_LIGNE.aJour : !!limite && !rendu && limite < dateDuJour ? ETATS_LIGNE.enRetard : !!limite && !rendu && limite > dateDuJour ? ETATS_LIGNE.aRendre : !!limite && !rendu && limite == dateDuJour ? ETATS_LIGNE.aRendreCeJour : !!limite && !!rendu && evaluee && rendu > limite ? ETATS_LIGNE.renduHorsDelai : !!limite && !!rendu && evaluee ? ETATS_LIGNE.aJour : !!limite && !!rendu && !evaluee ? ETATS_LIGNE.AEvaluer : !limite && evaluee ? ETATS_LIGNE.aJour : !!rendu && !evaluee ? ETATS_LIGNE.AEvaluer : !limite && !rendu && !evaluee ? ETATS_LIGNE.aRendre : ETATS_LIGNE.indetermine;
-        const final = estActiviteNonSuivie(l) && ETATS_A_RENDRE.includes(statut) ? ETATS_LIGNE.nonSuivi : statut;
+        const etoilesSeules = suspens.etoiles && [ETATS_LIGNE.aJour, ETATS_LIGNE.renduHorsDelai, ETATS_LIGNE.nonSuivi, ETATS_LIGNE.rienARendre].includes(statut);
+        const final = etoilesSeules ? ETATS_LIGNE.aReporter : estActiviteNonSuivie(l) && ETATS_A_RENDRE.includes(statut) ? ETATS_LIGNE.nonSuivi : statut;
         return { statut: final, cleIcone: Object.keys(ETATS_LIGNE).find((cle) => ETATS_LIGNE[cle] === final) };
       }
       var DELAI_AVANT_LE_JOURS = 15;
@@ -1666,7 +1782,7 @@ ${figee}` : figee.slice(0, LONGUEUR_SUIVI);
         const limite = jma(l.dateLimite), rendu = jma(l.dateRendu);
         const date = rendu ? "rendu le " + rendu : !["nonRendu", "nonRenduFacultatif", "enRetard", "aRendreCeJour", "aRendre"].includes(cle) ? "" : !limite ? "pas de date limite" : cle === "enRetard" || cle === "nonRendu" ? "date limite : " + limite : "pour le " + limite;
         const suspens = lireEnSuspens(l.enSuspens);
-        const attente = [["aCorriger", "à corriger"], ["aPublier", "à publier"], ["aReporter", "à reporter"]].filter(([c]) => suspens[c]).map(([c, t]) => `${suspens[c]} chap. ${t}`).join(", ");
+        const attente = [["aCorriger", "à corriger"], ["aPublier", "à publier"], ["aReporter", "à reporter"]].filter(([c]) => suspens[c]).map(([c, t]) => `${suspens[c]} chap. ${t}`).concat(suspens.etoiles ? [`étoiles de ${suspens.etoiles} entraînement${suspens.etoiles > 1 ? "s" : ""} à reporter`] : []).join(", ");
         return { cle, mot: MOTS_SANS_NOTE[cle] || (rendu ? "Rendu, sans note" : "Sans note"), date, attente };
       }
       var ETATS_TRAVAIL = {
