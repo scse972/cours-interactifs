@@ -308,8 +308,10 @@ const ChapterUI = {
             // En Examen, rien qui dise juste ou faux tant que la correction n'est pas publiée,
             // copie rendue comprise (décision du 2026-11-19) : seul le cercle d'avancement
             // (questions répondues) reste. La carte revient avec « 📄 Voir le corrigé ».
+            // 👁 Sauf pour le formateur qui simule, une fois sa copie rendue.
+            const bilanSimulation = examContext.isExamMode && window.Simulation?.bilanApresRendu(chapter) === true;
             const isDisabled = (examContext.isBlindMode && submissionStatus === 'not_submitted')
-                || (examContext.isExamMode && submissionStatus !== 'validated')
+                || (examContext.isExamMode && submissionStatus !== 'validated' && !bilanSimulation)
                 || ChapterSession.entrainement === true;
 
             // Chapitre sans question notable (uniquement du cours, ou vide) : rien à noter,
@@ -393,6 +395,7 @@ const ChapterUI = {
                             ${bilanBtnHtml}
                         </h3>
                         ${indicateurs.length ? `<div class="stats-grid">${indicateurs.join('')}</div>` : ''}
+                        ${bilanSimulation ? '<p class="bilan-regle">👁 Visible en simulation seulement : un apprenant ne voit rien avant la publication de la correction.</p>' : ''}
                     </div>
                 `;
             }

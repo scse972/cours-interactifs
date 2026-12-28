@@ -356,7 +356,8 @@ const ChapterBilan = {
         };
 
         const examContext = getExamContext(chapter, finalConfig);
-        const isAllowed = !examContext.isExamMode || submissionStatus === 'validated';
+        const isAllowed = !examContext.isExamMode || submissionStatus === 'validated'
+            || window.Simulation?.bilanApresRendu(chapter) === true;   // 👁 le formateur qui simule
 
         if (!isAllowed) {
             alert('⚠️ Le bilan n\'est pas disponible tant que le chapitre n\'a pas été corrigé.');

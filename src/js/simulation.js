@@ -63,6 +63,16 @@ const Simulation = {
     },
 
     /**
+     * Le formateur qui simule voit le bilan dès le rendu, Examen compris (28/12/2026, demande de l'utilisateur) : personne
+     * ne corrigera cette copie. Un apprenant, lui, attend toujours la correction publiée ; et avant le rendu, la simulation
+     * montre exactement ce qu'il voit.
+     */
+    bilanApresRendu(chapitre) {
+        const rendu = ['submitted', 'late_submitted'].includes(chapitre?.submissionStatus);
+        return rendu && this.active();
+    },
+
+    /**
      * URL d'ouverture. Le jeton voyage dans student_id, comme pour l'aperçu
      * formateur : parcours.js et progressManager le lisent depuis l'URL sans écrire
      * la session de l'onglet, donc rien ne contamine la session du tableau de bord.
