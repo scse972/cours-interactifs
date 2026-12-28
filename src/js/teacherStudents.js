@@ -948,6 +948,8 @@ class TeacherStudents {
                 window.ProgressManager.degelerContexteChapitre(target);
             }
             target.coursePenaltyComment = value;
+            // L'intervention du formateur est datée : sans elle, la page de l'élève restée ouverte effacerait l'appréciation.
+            window.ProgressManager.marquerActionFormateur(target);
             // `updatedAt` N'EST PAS TOUCHÉ. Cette date est réservée aux actions de
             // l'APPRENANT — c'est d'elle que la colonne « Dernière activité » est tirée
             // (cf. la même règle dans teacherDashboard.updateSubmissionStatus). L'écrire

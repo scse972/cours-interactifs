@@ -444,8 +444,11 @@ const StatusBanner = {
                 transition: transform 0.3s ease, opacity 0.3s ease;
             `;
             document.body.insertBefore(banner, document.body.firstChild);
-            const existingPad = parseInt(getComputedStyle(document.body).paddingTop) || 0;
-            document.body.style.paddingTop = (existingPad + 36) + 'px';
+            // Au téléphone (barreAppli.js), le haut porte « ‹ » : la bannière se pose au-dessus des onglets du bas (28/12/2026).
+            const cote = document.querySelector('.ba-haut') ? 'Bottom' : 'Top';
+            banner.dataset.cote = cote;
+            const existingPad = parseInt(getComputedStyle(document.body)['padding' + cote]) || 0;
+            document.body.style['padding' + cote] = (existingPad + 36) + 'px';
 
             const closeBtn = document.createElement('span');
             closeBtn.textContent = '✕';
@@ -455,6 +458,11 @@ const StatusBanner = {
             `;
             closeBtn.onclick = () => this.hide();
             banner.appendChild(closeBtn);
+        }
+
+        if (banner.dataset.cote === 'Bottom') {
+            banner.style.top = 'auto';
+            banner.style.bottom = (document.querySelector('.ba-bas')?.offsetHeight || 0) + 'px';
         }
 
         const colors = {
@@ -504,18 +512,19 @@ const StatusBanner = {
     hide() {
         const banner = document.getElementById(ONLINE_BANNER_ID);
         if (!banner) return;
-        banner.style.transform = 'translateY(-100%)';
+        banner.style.transform = banner.dataset.cote === 'Bottom' ? 'translateY(100%)' : 'translateY(-100%)';
         banner.style.opacity = '0';
         setTimeout(() => {
             banner.remove();
-            document.body.style.paddingTop = '';
+            document.body.style['padding' + (banner.dataset.cote || 'Top')] = '';
         }, 300);
     },
 
     remove() {
         const banner = document.getElementById(ONLINE_BANNER_ID);
-        if (banner) banner.remove();
-        document.body.style.paddingTop = '';
+        if (!banner) return;
+        banner.remove();
+        document.body.style['padding' + (banner.dataset.cote || 'Top')] = '';
     }
 };
 
