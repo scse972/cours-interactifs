@@ -96,6 +96,7 @@ const SuiviAtelier = {
             this._chercherCode();
         });
         document.getElementById('lien-code').addEventListener('click', () => this._montrerCode());
+        this._ignorerRepetition();
         document.getElementById('form-eval').addEventListener('submit', (e) => {
             e.preventDefault();
             this._enregistrerDirect();
@@ -316,6 +317,7 @@ const SuiviAtelier = {
     /** Affiche un seul écran à la fois — l'outil est une suite de gestes, pas un menu. */
     _ecran(nom) {
         const avant = document.querySelector('.ecran:not([hidden])')?.dataset.ecran;
+        if (avant !== nom) this._ecranLe = performance.now();
         document.querySelectorAll('.ecran').forEach(bloc => {
             bloc.hidden = bloc.dataset.ecran !== nom;
         });
@@ -325,6 +327,25 @@ const SuiviAtelier = {
         // La caméra ne survit pas au départ de son écran : une lampe témoin qui reste
         // allumée dans une salle de classe est un problème en soi.
         if (nom !== 'scan') this._couperCamera();
+    },
+
+    /**
+     * Un doigt qui insiste : touché deux fois sur un réseau lent, « Question suivante » ouvrait la question et la notait
+     * aussitôt au maximum, « Valider » étant venu sous le doigt (28/12/2026). Un toucher sur l'un de ces deux boutons, au
+     * même endroit que le précédent et juste après un changement d'écran, est donc ignoré ; après un instant d'arrêt, il compte.
+     */
+    _ignorerRepetition() {
+        let x = -1000, y = -1000;
+        document.addEventListener('click', (e) => {
+            if (!e.detail) return;   // clavier, ou clic du code : pas un doigt
+            const memeEndroit = Math.hypot(e.clientX - x, e.clientY - y) < 60;
+            x = e.clientX;
+            y = e.clientY;
+            if (!memeEndroit || !e.target.closest('#btn-direct, #btn-suivant') || performance.now() - (this._ecranLe || -1000) > 800) return;
+            this._ecranLe = performance.now();   // tant qu'il insiste
+            e.preventDefault();
+            e.stopPropagation();
+        }, true);
     },
 
     /**
@@ -1505,7 +1526,12 @@ const SuiviAtelier = {
      * pose sa date (voir setSubmissionStatus dans progressManager).
      */
     async _enregistrerDirect() {
-        if (!this.contexte) return;
+        if (!this.contexte || this._ecrit) return;
+        this._ecrit = true;   // un second toucher pendant l'écriture n'écrit pas deux fois
+        try { await this._ecrireDirect(); } finally { this._ecrit = false; }
+    },
+
+    async _ecrireDirect() {
         if (this.contexte.proposer) return this._proposer();
         const { token, chapitreId, questionId, question } = this.contexte;
 
@@ -1557,9 +1583,14 @@ const SuiviAtelier = {
         if (!c.proposer) await this._autresAttentes(c.token, c.questionId, 'fait-autres');
     },
 
-    _suivant() {
-        if (this._suite) return this._ouvrir(this.contexte.token, this._suite.chapitreId, this._suite.questionId, this._suite.code);
-        this._quitterQuestion();
+    async _suivant() {
+        const s = this._suite, bouton = document.getElementById('btn-suivant'), mot = bouton.textContent;
+        if (!s) return this._quitterQuestion();
+        bouton.disabled = true;
+        bouton.textContent = 'Un instant…';
+        try { await this._ouvrir(this.contexte.token, s.chapitreId, s.questionId, s.code); }
+        catch (e) { this._message('msg-fait', 'Question non ouverte : ' + (e.message || e)); }
+        finally { bouton.disabled = false; bouton.textContent = mot; }
     },
 
     /** La question à corriger qui suit dans la copie, chapitre après chapitre ; null s'il n'y en a plus. */
