@@ -4,7 +4,7 @@
 // Le suivi des apprenants du fichier .xspro du formateur, en consultation : classes, ce qui reste à faire, bilan d'une
 // période, message « reste à faire » prêt à envoyer. Voir, dans XSpro, docs/etude-xedu-de-poche-inscription.md.
 //
-// - LE FICHIER est choisi au téléphone (Google Drive ou la mémoire du téléphone), lu ici, JAMAIS modifié.
+// - LE FICHIER est choisi au téléphone (le drive du formateur, quel qu'il soit, ou la mémoire du téléphone), lu ici, JAMAIS modifié.
 // - RIEN DU FICHIER NE PART SUR LE RÉSEAU : ni au serveur XEdu, ni ailleurs. La page le garantit par sa politique de
 //   sécurité (Content-Security-Policy : seul le site lui-même est joignable) et ce fichier ne fait aucun fetch. Seules
 //   partent les remarques que le formateur écrit ici, chiffrées, vers la salle de son fichier : remarquesClasse.js.
@@ -776,9 +776,13 @@
             octets = new Uint8Array(await f.arrayBuffer());
         } catch {
             throw Error(
-                'Le téléphone n’a pas pu ouvrir ce fichier. S’il est dans Drive, vérifiez le réseau, ou téléchargez-le d’abord sur le téléphone.',
+                'Le téléphone n’a pas pu ouvrir ce fichier. S’il est dans un drive, vérifiez le réseau, ou téléchargez-le d’abord sur le téléphone.',
             );
         }
+        if (!octets.length)
+            throw Error(
+                'Ce fichier est arrivé vide : votre drive ne l’a pas encore descendu sur ce téléphone. Vérifiez le réseau, puis recommencez.',
+            );
         if (String.fromCharCode(...octets.slice(0, 15)) !== 'SQLite format 3') throw Error('Ce n’est pas un fichier .xspro.');
         const SQL = await chargerMoteur();
         let lu;
@@ -827,10 +831,13 @@
             rendre();
         }
     }
+    // Un iPhone ne trie jamais ici (29/12/2026) : il ne connaît pas l'extension .xspro et risquerait de griser le fichier ; ce qui
+    // n'est pas un .xspro est refusé à la lecture. (Un iPad se dit « Mac ».) Même règle que XArt : terrain/js/poche.js.
+    const IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     async function choisir(tout) {
         if (ordinaire) {
             $('#fi').value = '';
-            $('#fi').accept = tout ? '' : [...TYPES, '.xspro'].join();
+            $('#fi').accept = tout || IPHONE ? '' : [...TYPES, '.xspro'].join();
             $('#fi').click();
             return;
         }
@@ -905,8 +912,10 @@
             dire('La lecture gardée n’a pas pu être effacée. Réessayez.', true);
         }
     }
-    const AIDE_CHOIX =
-        '<p class="s">Dans Drive (menu ☰ de la fenêtre qui s’affiche), touchez la loupe et tapez « xspro » : il ne reste que vos fichiers.</p><p class="s"><button class="lien" data-tout="1">Il n’apparaît pas ou reste grisé ? Montrer tous les fichiers</button></p>';
+    // Tout drive : la fenêtre est celle du téléphone, l'appli n'en connaît aucun.
+    const AIDE_CHOIX = IPHONE
+        ? '<p class="s">Touchez « Choisir le fichier », puis « Explorer » : iCloud Drive, OneDrive, Google Drive, Dropbox… Votre drive n’y est pas ? Installez son application et ouvrez-la une fois, puis activez-le dans l’application « Fichiers » (Explorer, « … », Modifier).</p>'
+        : '<p class="s">Dans la fenêtre qui s’affiche, le menu ☰ montre vos drives (Google Drive, OneDrive, Dropbox…) : ouvrez le vôtre, touchez la loupe et tapez « xspro ». Votre drive n’y est pas ? Installez son application et ouvrez-la une fois.</p><p class="s"><button class="lien" data-tout="1">Il n’apparaît pas ou reste grisé ? Montrer tous les fichiers</button></p>';
     const prive = () =>
         window.SessionAgent.salles().some((x) => x.salle.remarques)
             ? 'Le téléphone ne modifie jamais le fichier. Seules partent les remarques que vous écrivez, chiffrées : le serveur ne peut pas les lire.'
@@ -916,7 +925,7 @@
         dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">${prive()} La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Retirer ce fichier du téléphone</button><button class="alt" id="ff">Fermer</button></div>`;
         if (poignee) $('#fa').onclick = actualiser;
         $('#fc').onclick = () => choisir();
-        dlg.querySelector('[data-tout]').onclick = () => choisir(true);
+        if (!IPHONE) dlg.querySelector('[data-tout]').onclick = () => choisir(true);
         $('#ff').onclick = () => dlg.close();
         $('#fo').onclick = (e) => {
             const b = e.target;
@@ -948,7 +957,7 @@
               (act ? (el ? ecranRemarque() : ecranActivite()) : el && conseil ? ecranConseil() : el ? fiche() : cl ? liste() : classes());
         if (!base) {
             $('#ouvrir').onclick = () => choisir();
-            vue.querySelector('[data-tout]').onclick = () => choisir(true);
+            if (!IPHONE) vue.querySelector('[data-tout]').onclick = () => choisir(true);
         }
     }
     const haut = () => scrollTo(0, 0);
