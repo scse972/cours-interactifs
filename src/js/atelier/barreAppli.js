@@ -4,7 +4,8 @@
 // Une seule règle sur les quatre pages (appli, mesApprenants, suiviAtelier, copiesPapier), et rien d'autre pour naviguer :
 //   - EN HAUT, « ‹ » remonte d'un écran, comme le bouton Retour du téléphone ; au premier écran d'une page, il mène à
 //     l'accueil. À côté, où l'on est ; à droite, l'action propre à la page (« Mon fichier », « Quitter »).
-//   - EN BAS, les onglets : Accueil, Apprenants, Correction, Copies — seulement ceux que ce téléphone peut ouvrir.
+//   - EN BAS, les onglets : Accueil, Apprenants, Correction, Copies — seulement ceux que ce téléphone peut ouvrir
+//     (« Apprenants » : quand un fichier y a été ouvert, ou le temps d'en choisir un).
 // Pas de bouton « ← Revenir » ni de lien vers une autre page dans le corps d'un écran.
 // La page écrit <header class="ba-haut"> et <nav class="ba-bas" id="ba-bas" data-page="…"> ; l'habillage est barreAppli.css.
 // ============================================================================
@@ -44,7 +45,7 @@ const BarreAppli = (function () {
         const duFichier = lu && lu.idDocument && toutes.some((x) => x.salle.idSalle === lu.idDocument);
         return [
             ['accueil', 'Accueil', 'appli.html'],
-            ['apprenants', 'Apprenants', 'mesApprenants.html' + (duFichier ? '?salle=' + encodeURIComponent(lu.idDocument) : '')],
+            (lu || page === 'apprenants') && ['apprenants', 'Apprenants', 'mesApprenants.html' + (duFichier ? '?salle=' + encodeURIComponent(lu.idDocument) : '')],
             (correction || libre) && ['correction', 'Correction', lien('suiviAtelier.html', correction)],
             (copies || (libre && !personnel && (sansSalle || page === 'copies'))) && ['copies', 'Copies', lien('copiesPapier.html', copies)],
         ].filter(Boolean);

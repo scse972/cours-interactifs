@@ -782,6 +782,8 @@ const SuiviAtelier = {
     _hors() {
         const a = this.agent;
         if (!a || new URL(a.api).origin !== window.location.origin) return null;
+        // Aucun fichier ouvert sur ce téléphone (un évaluateur accompagnateur) : rien à proposer (29/12/2026, appliXedu.js).
+        try { if (!localStorage.getItem('xedu_suivi_v1')) return null; } catch (_) { return null; }
         const s = SessionAgent.salles().find(x => x.api === a.api && x.salle.idSalle === a.salle);
         return s && s.salle.remarques ? SessionAgent.adressePage('mesApprenants.html', a.api, a.salle) : null;
     },

@@ -11,6 +11,9 @@
 // téléphone. Il paraît dans la salle de ce fichier quand le téléphone la suit, sinon sous « Mon fichier ».
 // « Mon fichier », en tête, dit lequel est lu et de quand il date, et mène à la fenêtre qui le relit ou en change
 // (mesApprenants.html#fichier) : « Apprenants » et « Correction » s'en servent tous les deux.
+// Il ne paraît, comme l'onglet « Apprenants », que sur un téléphone qui a ouvert un fichier (29/12/2026, demande de
+// l'utilisateur) : un évaluateur accompagnateur n'en a pas. Sinon, un lien discret en bas de l'accueil l'ouvre ; aucun
+// réglage à retenir, « Retirer ce fichier du téléphone » (mesApprenants.js) remet l'accueil comme avant.
 // Le QR d'une salle mène ici avec #appairer=CODE : le téléphone est relié aussitôt.
 // ============================================================================
 
@@ -40,10 +43,14 @@ const AppliXedu = (function () {
     function carteFichier(s, salle) {
         const jour = (d) => new Date(d).toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
         return `<div class="ax-carte"><h2>Mon fichier</h2>
-            <p class="ax-meta">${s ? `<strong class="ax-nom">${echapper(s.nom)}</strong>${s.enregistre ? 'Enregistré le ' + jour(s.enregistre) + '. ' : ''}Lu ici le ${jour(s.luLe)}.`
-        : 'Aucun fichier choisi sur ce téléphone. Il sert à suivre vos apprenants et les activités hors parcours.'}</p>
-            <a class="ax-fichier" href="${pageSuivi(salle)}#fichier">${s ? 'Relire ou changer de fichier' : 'Choisir mon fichier'}</a>
-            ${s && !salle ? boutonSuivi() : ''}</div>`;
+            <p class="ax-meta"><strong class="ax-nom">${echapper(s.nom)}</strong>${s.enregistre ? 'Enregistré le ' + jour(s.enregistre) + '. ' : ''}Lu ici le ${jour(s.luLe)}.</p>
+            <a class="ax-fichier" href="${pageSuivi(salle)}#fichier">Relire ou changer de fichier</a>
+            ${!salle ? boutonSuivi() : ''}</div>`;
+    }
+    function poserFichier(s, salle) {
+        $('ax-suivi').innerHTML = s ? carteFichier(s, salle) : '';
+        $('ax-consulter').hidden = !!s;
+        $('ax-sous').textContent = (s ? 'Suivre vos apprenants, corriger en salle' : 'Corriger en salle') + (personnel ? '.' : ', photographier des copies.');
     }
 
     function hote(api) { try { return new URL(api).host + new URL(api).pathname.replace(/api\/?$/, ''); } catch (_) { return api; } }
@@ -53,10 +60,9 @@ const AppliXedu = (function () {
     let personnel = false;
     function afficherPersonnel() {
         const lu = suivi();
-        $('ax-suivi').innerHTML = carteFichier(lu);
+        poserFichier(lu);
         $('ax-salles').innerHTML = `<div class="ax-carte"><h2>En classe</h2>
             <a class="ax-geste" href="suiviAtelier.html">${GESTES[0].titre}<small>${GESTES[0].aide}, avec votre mot de passe</small></a></div>`;
-        $('ax-sous').textContent = 'Suivre vos apprenants, corriger en salle.';
         $('ax-rejoindre').hidden = true;
     }
 
@@ -67,7 +73,7 @@ const AppliXedu = (function () {
         const toutes = SessionAgent.salles();
         const lu = suivi();
         const saSalle = lu && lu.idDocument ? toutes.find((x) => x.salle.idSalle === lu.idDocument) : null;
-        $('ax-suivi').innerHTML = carteFichier(lu, saSalle && saSalle.salle.idSalle);
+        poserFichier(lu, saSalle && saSalle.salle.idSalle);
         // « Rejoindre une salle » : dépliée sans salle, repliée (« Rejoindre une autre salle ») dès qu'il y en a une.
         $('ax-rejoindre').hidden = false;
         $('ax-rejoindre').open = !toutes.length;

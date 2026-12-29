@@ -10,7 +10,7 @@
 //   partent les remarques que le formateur écrit ici, chiffrées, vers la salle de son fichier : remarquesClasse.js.
 // - LA DERNIÈRE LECTURE reste dans ce téléphone (IndexedDB « xedu-suivi »), pour s'ouvrir sans réseau : les seules
 //   colonnes lues par extraire(), jamais le fichier, ni ses jetons ni la clé de sa salle ; la clé des remarques y est non
-//   extractible. « Oublier ce fichier » l'efface.
+//   extractible. « Retirer ce fichier du téléphone » l'efface.
 //   localStorage « xedu_suivi_v1 » en garde le nom, l'identité et la date, pour l'accueil (appliXedu.js).
 // - HORS PARCOURS (lot 4 de docs/etude-correction-au-telephone.md) : « Correction » ouvre ici une activité (#act=…&cl=…), ses élèves
 //   puis la remarque de chacun. Elle en lit la liste dans localStorage « xedu_hors_parcours_v1 » (publier) : intitulés,
@@ -913,7 +913,7 @@
             : 'Le fichier n’est jamais modifié et rien ne part sur Internet.';
     const quand = () => (base.lu.enregistre ? 'enregistré le ' + fd(new Date(base.lu.enregistre)) : 'lu le ' + fd(new Date(base.lu.luLe)));
     function fenetre() {
-        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">${prive()} La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Oublier ce fichier</button><button class="alt" id="ff">Fermer</button></div>`;
+        dlg.innerHTML = `<h2>Mon fichier</h2><p>${esc(base.lu.nom)}, ${esc(quand())}.</p><p class="s">Dernière lecture le ${esc(fd(new Date(base.lu.luLe)))}. Le suivi date du dernier enregistrement dans XEdu.</p><p id="fe" role="status"></p><div class="act">${poignee ? '<button id="fa">Actualiser</button><button class="alt" id="fc">Choisir mon fichier</button>' : '<button id="fc">Choisir mon fichier</button>'}</div>${poignee ? '<p class="s">« Actualiser » relit le même fichier, sans le chercher.</p>' : '<p class="s">Pour actualiser, choisissez-le de nouveau.</p>'}${AIDE_CHOIX}<p class="s">${prive()} La dernière lecture, notes comprises, reste dans ce téléphone.</p><div class="act"><button class="alt" id="fo">Retirer ce fichier du téléphone</button><button class="alt" id="ff">Fermer</button></div>`;
         if (poignee) $('#fa').onclick = actualiser;
         $('#fc').onclick = () => choisir();
         dlg.querySelector('[data-tout]').onclick = () => choisir(true);
