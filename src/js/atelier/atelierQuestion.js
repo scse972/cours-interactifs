@@ -326,8 +326,18 @@ const AtelierQuestion = {
                 ${niveau.label}
             </option>`).join('');
 
+        // ↩️ Renvoyée par le formateur depuis la salle des copies : son retour, au-dessus de la nouvelle demande.
+        const retour = donnees.atelierRetour?.texte
+            ? `<div class="atelier-retour">
+                   <div class="atelier-retour-titre">↩️ À reprendre — retour de votre formateur, le ${this._date(donnees.atelierRetour.le)}</div>
+                   <div class="atelier-retour-texte">${this._echapper(donnees.atelierRetour.texte)}</div>
+                   <div>Complétez votre compte rendu, enregistrez-le, puis demandez de nouveau la validation.</div>
+               </div>`
+            : '';
+
         return `
             <div class="atelier-entete">🧾 Travail à faire valider en main propre</div>
+            ${retour}
             ${perdu}
             <label class="atelier-label" for="atelier-pos-${consigne.id}">Où j'estime en être</label>
             <select id="atelier-pos-${consigne.id}" class="atelier-select">

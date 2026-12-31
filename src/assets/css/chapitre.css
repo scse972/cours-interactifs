@@ -662,6 +662,26 @@
     white-space: pre-wrap;
 }
 
+/* ↩️ La demande renvoyée par le formateur : ce qui reste à faire, avant de redemander. */
+.atelier-retour {
+    background: #fff8e6;
+    border-left: 3px solid #e67e22;
+    border-radius: 4px;
+    padding: 0.6rem 0.75rem;
+    margin-bottom: 0.75rem;
+    font-size: 0.9rem;
+}
+
+.atelier-retour-titre {
+    font-weight: 600;
+    color: #a04000;
+}
+
+.atelier-retour-texte {
+    white-space: pre-wrap;
+    margin: 0.5rem 0;
+}
+
 .atelier-carnet {
     font-size: 0.85rem;
     color: #555;

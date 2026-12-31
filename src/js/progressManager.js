@@ -239,6 +239,23 @@ function reprendreDateLimiteFormateur(chapitreLocal, chapitreEnregistre) {
     return true;
 }
 
+/**
+ * ↩️ Une demande de validation d'atelier renvoyée par le formateur (atelierRetour, 31/12/2026) pendant que cette page était
+ * ouverte : le retour est repris, et la demande à laquelle il répond est retirée ici aussi — sinon la page la remettrait.
+ * Une demande refaite depuis porte un autre code : elle reste.
+ */
+function reprendreRetourAtelier(chapitreLocal, chapitreEnregistre) {
+    Object.entries(chapitreEnregistre.questions || {}).forEach(([questionId, distante]) => {
+        const locale = chapitreLocal.questions[questionId], retour = distante?.atelierRetour;
+        if (!locale || !retour || (locale.atelierRetour?.le || '') >= (retour.le || '')) return;
+        locale.atelierRetour = retour;
+        if (locale.codeValidation && locale.codeValidation === retour.code) {
+            locale.codeValidation = null;
+            locale.codeValidationAt = null;
+        }
+    });
+}
+
 /** L'apprenant n'a pas touché à cette question depuis que la page l'a lue. */
 function memeReponse(locale, distante) {
     return Boolean(locale?.answered) === Boolean(distante?.answered)
@@ -305,6 +322,7 @@ async function conserverCorrectionsFormateur(studentId, progress) {
         if (reprendreDateLimiteFormateur(chapitreLocal, chapitreEnregistre)) reprise = true;
         if (!chapitreLocal?.questions || !chapitreEnregistre) return;
         if (!memeTentative(chapitreEnregistre, chapitreLocal)) return;
+        reprendreRetourAtelier(chapitreLocal, chapitreEnregistre);
 
         if (memeRendu(chapitreEnregistre, chapitreLocal)
             && dateActionFormateurChapitre(chapitreEnregistre) > dateActionFormateurChapitre(chapitreLocal)) {

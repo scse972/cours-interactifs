@@ -38,6 +38,23 @@ const repondre = (ch, id, texte) => Object.assign(ch.questions[id], { answered: 
 const plusTard = (iso, ms) => new Date(new Date(iso).getTime() + ms).toISOString();
 
 (async () => {
+    // ════ 0. Une demande d'atelier renvoyée (atelierRetour) pendant que la page est ouverte.
+    {
+        const p0 = PM.initProgress(JETON, 'ESSAI Un', null);
+        p0.chapters.c1 = PM.initChapter(config);
+        repondre(p0.chapters.c1, 'c1_q1', 'compte rendu');
+        Object.assign(p0.chapters.c1.questions.c1_q1, { codeValidation: 'AAA', codeValidationAt: '2026-12-31T10:00:00.000Z' });
+        const ouverte = clone(p0), refaite = clone(p0);
+        const retour = { texte: 'à revoir', le: '2026-12-31T11:00:00.000Z', code: 'AAA' };
+        Object.assign(p0.chapters.c1.questions.c1_q1, { atelierRetour: retour, codeValidation: null, codeValidationAt: null });
+        enregistree = clone(p0);
+        await PM.saveProgress(JETON, ouverte);
+        ok(enregistree.chapters.c1.questions.c1_q1.atelierRetour?.texte === 'à revoir' && enregistree.chapters.c1.questions.c1_q1.codeValidation === null, 'renvoi : une page restée ouverte garde le retour et ne remet pas la demande');
+        enregistree = clone(p0);
+        refaite.chapters.c1.questions.c1_q1.codeValidation = 'BBB';
+        await PM.saveProgress(JETON, refaite);
+        ok(enregistree.chapters.c1.questions.c1_q1.codeValidation === 'BBB', 'renvoi : une demande refaite depuis reste');
+    }
     // ════ 1. Atelier, chapitre non rendu : le formateur valide la consigne 2 pendant que l'apprenant
     //        saisit l'AR de la consigne 1 et réécrit sa consigne 3.
     const p = PM.initProgress(JETON, 'ESSAI Un', null);
