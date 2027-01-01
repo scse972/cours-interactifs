@@ -83,6 +83,12 @@
                 <p class="help-text" style="margin-top: 1rem; text-align: center;">
                     <a href="#" id="toggle-superadmin-link">Connexion superadmin</a>
                 </p>
+                <!-- Serveur XEdu seulement (01/01/2027) : rien n'oblige à passer par lui. Le second paragraphe est celui du
+                     service de l'éditeur : un établissement qui héberge son propre serveur ne l'affiche pas. -->
+                <div class="teacher-info" id="rappel-modes" style="display:none;">
+                    <p style="margin: 0;">XEdu fonctionne aussi sans ce site : sur votre ordinateur seul, ou sur votre propre site web (dans XEdu, menu Fichier, Préférences, « Serveur cours interactifs », « Personnel »).</p>
+                    <p id="rappel-gracieux" style="display:none; margin: 0.75rem 0 0;">Ce service en ligne est proposé <strong>à titre gracieux</strong>, pour que chacun puisse utiliser XEdu sans connaissance particulière. Il est fourni en l'état, sans garantie de disponibilité ni de conservation des données : <strong>sauvegardez régulièrement vos parcours depuis XEdu</strong>. En vous connectant, vous acceptez les <a href="https://xspro.fr/conditions-xedu.html" target="_blank" rel="noopener">conditions d'utilisation</a>.</p>
+                </div>
             </div>
 
             <div id="password-login-section">
@@ -302,6 +308,10 @@
             document.getElementById('password-login-section').style.display = 'none';
             const githubSection = document.getElementById('github-login-section');
             githubSection.style.display = 'block';
+            if (backend === 'xedu') {
+                document.getElementById('rappel-modes').style.display = 'block';
+                if (/^(www\.)?xspro\.fr$|^localhost$/.test(window.location.hostname)) document.getElementById('rappel-gracieux').style.display = 'block';
+            }
 
             document.getElementById('btn-github-login').addEventListener('click', () => startGithubOAuth(backend));
             document.getElementById('toggle-superadmin-link').addEventListener('click', (e) => {

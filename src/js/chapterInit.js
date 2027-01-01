@@ -59,7 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     
     const studentName = document.querySelector('.student-name');
     const studentClass = document.querySelector('.student-class');
-    if (studentName) studentName.textContent = student.name;
+    if (studentName) studentName.textContent = window.nomSansJeton ? window.nomSansJeton(student.name, student.id) : student.name;
     if (studentClass) studentClass.textContent = student.class || '';
 
     // Protection anti copier-coller : seulement en mode apprenant

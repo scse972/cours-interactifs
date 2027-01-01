@@ -509,10 +509,7 @@ class TeacherUsers {
         }
 
         if (searchFilter !== '') {
-            filtered = filtered.filter(s => 
-                s.name.toLowerCase().includes(searchFilter) ||
-                s.id.toLowerCase().includes(searchFilter)
-            );
+            filtered = filtered.filter(s => window.apprenantCorrespond(s.name, s.id, searchFilter));
         }
 
         // Toujours afficher le bouton supprimer filtrés
@@ -579,10 +576,7 @@ class TeacherUsers {
         }
 
         if (searchFilter !== '') {
-            filtered = filtered.filter(s => 
-                s.name.toLowerCase().includes(searchFilter) ||
-                s.id.toLowerCase().includes(searchFilter)
-            );
+            filtered = filtered.filter(s => window.apprenantCorrespond(s.name, s.id, searchFilter));
         }
 
         const confirmed = await confirm(

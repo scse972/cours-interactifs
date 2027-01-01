@@ -1,2 +1,2 @@
 // PRODUIT par scripts/version-appli-telephone.js (dépôt XSpro) : ne pas modifier à la main.
-window.XEDU_VERSION = '26.12.31'; // c61c872bb2fb
+window.XEDU_VERSION = '27.01.01.5'; // 9fbccfe2e73f

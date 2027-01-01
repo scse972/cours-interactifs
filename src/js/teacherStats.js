@@ -242,10 +242,7 @@ class TeacherStats {
         let filtered = [...this.students];
 
         if (this.searchFilter !== '') {
-            filtered = filtered.filter(s => 
-                s.name.toLowerCase().includes(this.searchFilter) ||
-                s.id.toLowerCase().includes(this.searchFilter)
-            );
+            filtered = filtered.filter(s => window.apprenantCorrespond(s.name, s.id, this.searchFilter));
         }
 
         if (this.selectedClass !== 'all') {

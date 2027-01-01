@@ -246,9 +246,7 @@ class TeacherSubmissions {
         }
 
         if (searchFilter !== '') {
-            filtered = filtered.filter(s => 
-                s.studentName.toLowerCase().includes(searchFilter)
-            );
+            filtered = filtered.filter(s => window.apprenantCorrespond(s.studentName, s.studentId, searchFilter));
         }
 
         this.renderSubmissionsList(filtered, consigneOnly);

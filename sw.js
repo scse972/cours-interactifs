@@ -72,6 +72,7 @@ const COQUILLE_LEGERE = [
     'src/js/core/versionsChapitres.js',
     'src/js/simulation.js',
     'src/js/atelier/resteACorriger.js',
+    'src/js/core/utils.js',
     'src/js/atelier/etatCopies.js',
     'src/js/atelier/suiviAtelier.js',
     'src/html/copiesPapier.html',

@@ -688,7 +688,7 @@ const SuiviAtelier = {
         this._dessinerHors(cherche && ((t) => sansAccent(t).includes(cherche)));
         const tout = !!this._toutVoir[l.type];
         // Une recherche porte sur toute la liste : on doit trouver un parcours ou un apprenant même si rien n'y attend.
-        const montrees = l.lignes.filter(x => (cherche ? sansAccent(x.libelle).includes(cherche) : tout || x.rang < 3))
+        const montrees = l.lignes.filter(x => (cherche ? window.apprenantCorrespond(x.libelle, '', cherche) : tout || x.rang < 3))
             .sort((a, b) => (tout || cherche ? 0 : a.rang - b.rang));
 
         const zone = document.getElementById('liste-choix');
@@ -1677,7 +1677,7 @@ const SuiviAtelier = {
         let adresses = null;
         try {
             await this._chargerLecture();
-            adresses = await window.LectureSuivi.adressesDe(c.nom, c.classe, this.agent && this.agent.salle);
+            adresses = await window.LectureSuivi.adressesDe(c.nom, c.classe, this.agent && this.agent.salle, c.token);
         } catch (e) { console.info('[courriel de l\'AR] adresse non lue :', (e && e.message) || 'script absent'); return; }
         const parcours = await this._libelleParcours(this.slug);
         if (this.contexte !== c) return;   // déjà à la question suivante

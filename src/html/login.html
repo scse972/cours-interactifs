@@ -25,6 +25,13 @@
         .teacher-link a:hover { text-decoration: underline; }
         .parcours-name { font-size: .85rem; color: #888; margin-bottom: .5rem; }
         #parcours-selector { display: none; }
+        /* Arrivé sans lien sur un serveur XEdu : le nom du formateur d'abord, le jeton ensuite. */
+        #formateur-form, #changer-formateur { display: none; }
+        #formateur-form input { letter-spacing: normal; }
+        #changer-formateur { margin: 1rem 0 0; font-size: 0.9rem; }
+        #changer-formateur a { color: #3498db; }
+        .sans-formateur #formateur-form { display: block; }
+        .sans-formateur #login-form { display: none; }
         .error-message {
             display: none;
             flex-direction: column;
@@ -55,13 +62,24 @@
         <div class="login-card">
             <h1>Connexion apprenants</h1>
             <p class="parcours-name" id="parcours-name"></p>
-            <p>Entrez votre jeton pour accéder à votre espace d'apprentissage</p>
+            <p id="consigne">Entrez votre jeton pour accéder à votre espace d'apprentissage</p>
 
             <div class="login-form">
                 <div class="error-message" id="error-message">
                     <span>⚠️</span>
                     <span id="error-text"></span>
                 </div>
+                <form id="formateur-form">
+                    <div class="form-group">
+                        <label for="nom-formateur">Nom de votre formateur :</label>
+                        <input type="text" id="nom-formateur" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200">
+                        <div class="help-text">Celui que votre formateur vous a donné : la fin de son lien.</div>
+                    </div>
+                    <button type="submit" class="btn btn-primary"
+                            style="width:100%;font-size:1.2rem;padding:1rem;">
+                        Continuer
+                    </button>
+                </form>
                 <form id="login-form">
                     <div class="form-group" id="parcours-selector">
                         <label for="parcours-select">Choisissez votre parcours :</label>
@@ -80,6 +98,7 @@
                         Se Connecter
                     </button>
                 </form>
+                <p id="changer-formateur"><a href="#">Changer de formateur</a></p>
 
                 <div class="teacher-link">
                     <p>Vous êtes formateur ?</p>
@@ -163,6 +182,39 @@
         // que cours.json est lu ; sans lui (lecture trop lente), rien n'est refusé ici.
         const slugsArchives = new Set();
         const MSG_ARCHIVE = '📦 Ce parcours est archivé : il n\'est plus ouvert aux élèves.\nDemandez à votre formateur le parcours de cette année.';
+
+        // ── Arrivé sans lien sur un serveur XEdu (01/01/2027) ─────
+        // Un jeton n'est unique que chez son formateur : sans savoir lequel, il ne mène à rien. L'élève tape donc le nom
+        // de son formateur (celui du lien court), et cet appareil le retient. Jamais de liste des formateurs, et le
+        // jeton n'est pas retenu : les postes d'une salle sont partagés.
+        const CLE_FORMATEUR = 'xedu_formateur';
+        const formateurRetenu = () => { try { return localStorage.getItem(CLE_FORMATEUR) || ''; } catch (_) { return ''; } };
+        const retenirFormateur = (nom) => { try { nom ? localStorage.setItem(CLE_FORMATEUR, nom) : localStorage.removeItem(CLE_FORMATEUR); } catch (_) { /* stockage refusé */ } };
+        const pageDuFormateur = (nom) => (window.BASE || '') + '/src/html/login.html' + (nom ? '?formateur=' + encodeURIComponent(nom) : '');
+
+        // Le nom tapé, ou le lien entier collé à sa place (xspro.fr/<nom>, …login.html?formateur=<nom>).
+        function lireNomFormateur(texte) {
+            const s = String(texte || '').trim();
+            const m = s.match(/[?&]formateur=([^&#\s]+)/);
+            const nom = m ? m[1] : s.replace(/[?#].*$/, '').replace(/\/+$/, '').split('/').pop();
+            return /^@?[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(nom) ? nom.replace('@', '') : '';
+        }
+
+        function demanderFormateur(nom) {
+            const carte = document.querySelector('.login-card'), champ = document.getElementById('nom-formateur');
+            carte.classList.add('sans-formateur');
+            document.getElementById('consigne').textContent = 'Indiquez votre formateur pour retrouver vos parcours';
+            champ.value = nom || '';
+            champ.addEventListener('input', hideError);
+            champ.focus();
+            document.getElementById('formateur-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const saisi = lireNomFormateur(champ.value);
+                if (!saisi) { showError('Tapez le nom de votre formateur, comme dans le lien qu\'il vous a donné.'); return; }
+                // Par l'adresse : c'est elle que lisent ses parcours et la mise en veille de son espace.
+                window.location.href = pageDuFormateur(saisi);
+            });
+        }
 
         // ── Helper : tente la connexion pour un (slug, token) ─────
         async function tryLogin(slug, token) {
@@ -370,16 +422,26 @@
                 try {
                     liste = await provider.parcoursDuFormateur(formateurLien);
                 } catch (e) {
-                    showError(e && e.code === 'FORMATEUR_INCONNU'
-                        ? 'Ce formateur n\'est pas connu de ce site.\nVérifiez le lien donné par votre formateur.'
-                        : 'Service momentanément indisponible. Réessayez dans quelques instants.');
+                    if (e && (e.code === 'FORMATEUR_INCONNU' || e.code === 'FORMATEUR_INVALIDE')) {
+                        if (formateurRetenu().toLowerCase() === formateurLien.toLowerCase()) retenirFormateur('');
+                        demanderFormateur(formateurLien);
+                        showError('Ce formateur n\'est pas connu de ce site.\nVérifiez son nom, ou le lien qu\'il vous a donné.');
+                    } else showError('Service momentanément indisponible. Réessayez dans quelques instants.');
                     return;
                 }
+                retenirFormateur(formateurLien);
+                const changer = document.getElementById('changer-formateur');
+                changer.style.display = 'block';
+                changer.firstElementChild.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    retenirFormateur('');
+                    window.location.href = pageDuFormateur('');
+                });
                 if (!liste.length) { showError('Ce formateur n\'a aucun parcours ouvert sur ce site pour le moment.'); return; }
                 if (nameEl) nameEl.textContent = 'Parcours de ' + formateurLien;
                 if (selector) selector.style.display = 'block';
                 remplir(liste);
-                if (liste.length === 1) selectEl2.value = liste[0].slug;
+                if (liste.length === 1) { selectEl2.value = liste[0].slug; tokenInput2.focus(); }
                 return;
             }
 
@@ -387,6 +449,9 @@
             if (enLigne2.length) {
                 if (selector) selector.style.display = 'block';
                 remplir(Parcours.trierParcours(enLigne2, p => labels[p.slug] || p.label || p.slug));
+            } else if (window._storageBackend === 'xedu' && provider && provider.parcoursDuFormateur) {
+                if (formateurRetenu() && !error) { window.location.replace(pageDuFormateur(formateurRetenu())); return; }
+                demanderFormateur(formateurRetenu());
             } else {
                 // Ni lien ni catalogue lisible : pas de liste d'exemples, le chemin à suivre.
                 if (selector) selector.style.display = 'none';

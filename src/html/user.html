@@ -172,7 +172,7 @@
         }
 
         document.getElementById('student-info').style.display = 'block';
-        document.querySelector('.student-name').textContent  = student.name;
+        document.querySelector('.student-name').textContent  = window.nomSansJeton ? window.nomSansJeton(student.name, student.id) : student.name;
         document.querySelector('.student-class').textContent = student.class || '';
 
         document.getElementById('logout-btn').addEventListener('click', () => {

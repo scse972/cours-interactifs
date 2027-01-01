@@ -146,7 +146,7 @@
                 periodes,
                 parcours,
                 classes: lireT('listeClasses', ['idClasse', 'classe', 'statut', 'enseignant']),
-                eleves: lireT('listeEleves', ['id', 'idClasse', 'nomPrenom', 'nom', 'prenom', 'groupe', 'aEvaluer', 'lienContact1']),
+                eleves: lireT('listeEleves', ['id', 'idClasse', 'nomPrenom', 'nom', 'prenom', 'groupe', 'aEvaluer', 'lienContact1', 'token']),
                 activites: lireT('listeActivites', ['idActivite', 'intitule', 'lienParcours', 'nonSuivi']),
                 journal: lireT('journalEleve', [
                     'idJournal',

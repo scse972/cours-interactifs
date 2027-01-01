@@ -419,9 +419,7 @@ class TeacherStudents {
 
             if (searchFilter !== '') {
                 filtered = filtered.filter(s =>
-                    s.name.toLowerCase().includes(searchFilter) ||
-                    s.id.toLowerCase().includes(searchFilter)
-                );
+                    window.apprenantCorrespond(s.name, s.id, searchFilter));
             }
 
             if (statusFilter !== 'all' || chapterFilter !== 'all') {

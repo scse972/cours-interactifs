@@ -207,3 +207,24 @@ function partChezUnHumain(questionElement) {
 }
 
 window.partChezUnHumain = partChezUnHumain;
+
+// ── Le nom d'un apprenant, quand XEdu ne publie pas les noms (01/01/2027) ─────────────────────────────────────────
+// Il est alors inscrit « D. L. · jeton » (initiales du nom et du prénom), ou sous son pseudo.
+
+/** La recherche des pages du formateur : nom, pseudo ou jeton, sans casse ni accents ; « dl » trouve « D. L. · jeton ». */
+function apprenantCorrespond(nom, jeton, recherche) {
+    const simple = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const r = simple(recherche), n = simple(nom);
+    if (!r || n.includes(r) || simple(jeton).includes(r)) return true;
+    const initiales = /^((?:\p{L}\. ?){1,2})· /u.exec(n);
+    return !!initiales && initiales[1].replace(/[. ]/g, '') === r.replace(/[. ]/g, '');
+}
+
+/** Sur la page de l'élève : ses initiales seules, son jeton ne s'affiche pas à la vue de la classe. */
+function nomSansJeton(nom, jeton) {
+    const fin = ' · ' + jeton, n = String(nom || '');
+    return jeton && n.endsWith(fin) ? n.slice(0, -fin.length) : n;
+}
+
+window.apprenantCorrespond = apprenantCorrespond;
+window.nomSansJeton = nomSansJeton;
